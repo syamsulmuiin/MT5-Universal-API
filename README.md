@@ -46,7 +46,7 @@ curl -X POST "http://127.0.0.1:8000/api/orders/market" -H "X-API-Key: YOUR_SECRE
 
 ## Limitations
 
-This is a practical baseline, not a full clone of the MT5 GUI. WebSocket streaming, order_check, market depth, tick-history, login switching, economic calendar, charts and a full trading dashboard are not implemented. Some MT5 GUI operations have no Python API equivalent. Symbol resolution uses exact match then a unique prefix; ambiguous names return HTTP 409 instead of guessing. Broker rules for stop distance, volume, filling and market hours still apply. MT5 history availability is controlled by the terminal and broker. The official MT5 Python integration requires a running Windows MT5 terminal; this is not a broker-independent direct connection.
+This is a practical baseline, not a full clone of the MT5 GUI. Login switching, economic calendar, native MT5 charts and complete GUI parity are not implemented. WebSocket polling, order_check, market depth and tick-history are implemented in later versions, with broker-dependent availability. Some MT5 GUI operations have no Python API equivalent. Symbol resolution uses exact match then a unique prefix; ambiguous names return HTTP 409 instead of guessing. Broker rules for stop distance, volume, filling and market hours still apply. MT5 history availability is controlled by the terminal and broker. The official MT5 Python integration requires a running Windows MT5 terminal; this is not a broker-independent direct connection.
 
 ## v2 API additions
 
@@ -62,7 +62,7 @@ This is a practical baseline, not a full clone of the MT5 GUI. WebSocket streami
 
 ### Important operational constraints
 
-Run on a **Windows host with an installed and logged-in MetaTrader 5 terminal**. Client devices may use any OS. The MT5 Python integration controls the local terminal; not all MT5 GUI actions are exposed. Use a strong `API_KEY`, `HOST=127.0.0.1`, and `ALLOW_TRADING=false` until explicitly ready. To expose externally, place behind HTTPS/WSS, authentication, network restrictions and rate limiting. Do not expose port 8000 publicly without those controls. The web monitor is a basic read-only page; Swagger provides interactive access to the remaining endpoints. Historical data availability is limited by the broker and terminal history settings. Only one terminal session is managed per server process; do not use multiple uvicorn workers. This release is syntax-checked, not validated against a live broker.
+Run on a **Windows host with an installed and logged-in MetaTrader 5 terminal**. Client devices may use any OS. The MT5 Python integration controls the local terminal; not all MT5 GUI actions are exposed. Use a strong `API_KEY`, `HOST=127.0.0.1`, and `ALLOW_TRADING=false` until explicitly ready. To expose externally, place behind HTTPS/WSS, authentication, network restrictions and rate limiting. Do not expose port 8000 publicly without those controls. The v4 dashboard supports authenticated trading actions when ALLOW_TRADING=true; Swagger also provides interactive access to the API. Historical data availability is limited by the broker and terminal history settings. Only one terminal session is managed per server process; do not use multiple uvicorn workers. This release is syntax-checked, not validated against a live broker.
 
 ## v3 additions
 
@@ -81,7 +81,7 @@ pip install -r tests/requirements.txt
 python -m pytest -q tests
 ```
 
-These tests check syntax and endpoint uniqueness. They do **not** validate broker order execution, symbol compatibility, real-time delivery or account permissions. Test with a demo account before live trading. The default web page remains read-only; `/docs` exposes authenticated trading APIs when explicitly enabled. One terminal/account per server process. WebSocket authentication requires a client capable of setting the `X-API-Key` header; ordinary browser WebSocket JavaScript cannot set arbitrary headers. Use a secure proxy for browser streaming rather than embedding secrets in URLs.
+These tests check syntax and endpoint uniqueness. They do **not** validate broker order execution, symbol compatibility, real-time delivery or account permissions. Test with a demo account before live trading. The v4 web dashboard supports authenticated trading actions when explicitly enabled; `/docs` also exposes the API. One terminal/account per server process. WebSocket authentication requires a client capable of setting the `X-API-Key` header; ordinary browser WebSocket JavaScript cannot set arbitrary headers. Use a secure proxy for browser streaming rather than embedding secrets in URLs.
 
 ## v4.0 — Browser trading console
 
