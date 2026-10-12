@@ -12,9 +12,11 @@ from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
+from generate_api_key import provision, ENV_FILE
 from mcp.server.fastmcp import FastMCP
 
-load_dotenv(Path(__file__).resolve().with_name(".env"))
+provision()
+load_dotenv(dotenv_path=ENV_FILE, override=True)
 mcp = FastMCP("MT5 Universal API (read-only)", stateless_http=True, json_response=True)
 
 
