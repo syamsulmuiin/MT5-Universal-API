@@ -104,3 +104,14 @@ Restart the API after rotation and update the `X-API-Key` header in clients. To 
 ## Active MT5 terminal login (NeuralMT5-compatible)
 
 Default `MT5_PATH=C:/Program Files/MetaTrader 5/terminal64.exe`. Open that terminal and log into your broker account first. The gateway calls `mt5.initialize(path=...)` without passing account credentials, then verifies `mt5.account_info()` has an active login. If no account is active, startup fails rather than selecting a different account. To use another terminal installation, override `MT5_PATH` in `.env`. The terminal must already be configured and authenticated. Switching the account in MT5 changes the active terminal account seen by the gateway; confirm `/api/account` before enabling trading.
+
+## Demo server read-only smoke test
+
+With your demo terminal logged in and the gateway running, execute:
+
+```powershell
+git pull origin main
+python scripts/smoke_test_api.py --base-url https://autonomous.kasirdigital.web.id --symbol XAUUSD
+```
+
+The script reads `API_KEY` from the project's `.env` (or `MT5_API_KEY` from the environment), performs GET requests only, prints endpoint status codes, and exits nonzero if any check fails. It does not place orders or print secrets or account data. A failure can reflect network/proxy issues, missing broker symbols, account state, or API errors. Use a demo account for later order execution tests.
