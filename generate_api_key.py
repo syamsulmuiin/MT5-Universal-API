@@ -1,8 +1,9 @@
-"""Generate or rotate the MT5 API key without printing the secret.
+"""Provision REST API and MCP bearer secrets without printing them.
 
 Usage:
     python generate_api_key.py
     python generate_api_key.py --rotate
+    python generate_api_key.py --rotate-mcp
 """
 import argparse
 import os
@@ -11,29 +12,40 @@ from pathlib import Path
 
 ENV_FILE = Path(__file__).resolve().with_name(".env")
 PLACEHOLDER = "replace-with-long-random-secret"
+MCP_PLACEHOLDER = "replace-with-a-separate-random-token-at-least-32-characters"
 
 
-def provision(rotate=False):
+def provision(rotate=False, rotate_mcp=False):
+    """Create missing credentials and preserve existing custom values."""
     lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
-    existing = None
+    values = {}
     for line in lines:
-        if line.strip().startswith("API_KEY="):
-            existing = line.split("=", 1)[1].strip().strip('"').strip("'")
-    if existing and existing != PLACEHOLDER and not rotate:
+        stripped = line.strip()
+        for name in ("API_KEY", "MCP_BEARER_TOKEN"):
+            if stripped.startswith(name + "="):
+                values[name] = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+
+    updates = {}
+    if rotate or not values.get("API_KEY") or values["API_KEY"] == PLACEHOLDER:
+        updates["API_KEY"] = secrets.token_hex(32)
+    if rotate_mcp or not values.get("MCP_BEARER_TOKEN") or values["MCP_BEARER_TOKEN"] == MCP_PLACEHOLDER:
+        updates["MCP_BEARER_TOKEN"] = secrets.token_urlsafe(48)
+    if not updates:
         return False
 
-    key = secrets.token_hex(32)
     updated = []
-    replaced = False
+    seen = set()
     for line in lines:
-        if line.strip().startswith("API_KEY="):
-            if not replaced:
-                updated.append("API_KEY=" + key)
-                replaced = True
+        name = line.split("=", 1)[0].strip() if "=" in line else ""
+        if name in updates:
+            if name not in seen:
+                updated.append(name + "=" + updates[name])
+                seen.add(name)
         else:
             updated.append(line)
-    if not replaced:
-        updated.append("API_KEY=" + key)
+    for name, value in updates.items():
+        if name not in seen:
+            updated.append(name + "=" + value)
     ENV_FILE.write_text("\n".join(updated) + "\n", encoding="utf-8")
     try:
         os.chmod(ENV_FILE, 0o600)
@@ -43,9 +55,10 @@ def provision(rotate=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Provision the MT5 gateway API key")
-    parser.add_argument("--rotate", action="store_true", help="Replace an existing key")
+    parser = argparse.ArgumentParser(description="Provision REST and MCP credentials")
+    parser.add_argument("--rotate", action="store_true", help="Rotate REST API key only")
+    parser.add_argument("--rotate-mcp", action="store_true", help="Rotate MCP bearer token only")
     args = parser.parse_args()
-    changed = provision(rotate=args.rotate)
-    print("API key generated in .env." if changed else "Existing API key retained.")
-    print("Keep .env private. Restart the server after rotation.")
+    changed = provision(rotate=args.rotate, rotate_mcp=args.rotate_mcp)
+    print("Credentials provisioned in .env." if changed else "Existing credentials retained.")
+    print("Keep .env private. Restart affected services after rotation.")
