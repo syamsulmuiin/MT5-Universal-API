@@ -15,7 +15,7 @@ python run.py
 
 The API key is generated automatically when absent. By default, the gateway attaches to `C:/Program Files/MetaTrader 5/terminal64.exe` and uses the account already logged in to that terminal. Set `MT5_PATH` only if your installation differs. `MT5_LOGIN`, `MT5_PASSWORD`, and `MT5_SERVER` are not required or read. Leave `ALLOW_TRADING=false` until you have tested read-only endpoints on a demo account. To allow execution set `ALLOW_TRADING=true` and restart. Never expose port 8000 directly to the public Internet. Use a VPN or HTTPS reverse proxy, IP restrictions, and secret management. Avoid putting credentials in source control.
 
-Open `http://127.0.0.1:8000/` for a basic account/position/order monitor, or `/docs` for full interactive API documentation. The Swagger "Authorize" function does not automatically populate the custom X-API-Key header; supply the header in your API client.
+Open `/docs` for interactive API documentation. The root `/` intentionally has no dashboard. The Swagger "Authorize" function does not automatically populate the custom X-API-Key header; supply the header in your API client.
 
 ## Examples
 
@@ -62,7 +62,7 @@ This is a practical baseline, not a full clone of the MT5 GUI. Login switching, 
 
 ### Important operational constraints
 
-Run on a **Windows host with an installed and logged-in MetaTrader 5 terminal**. Client devices may use any OS. The MT5 Python integration controls the local terminal; not all MT5 GUI actions are exposed. Use a strong `API_KEY`, `HOST=127.0.0.1`, and `ALLOW_TRADING=false` until explicitly ready. To expose externally, place behind HTTPS/WSS, authentication, network restrictions and rate limiting. Do not expose port 8000 publicly without those controls. The v4 dashboard supports authenticated trading actions when ALLOW_TRADING=true; Swagger also provides interactive access to the API. Historical data availability is limited by the broker and terminal history settings. Only one terminal session is managed per server process; do not use multiple uvicorn workers. This release is syntax-checked, not validated against a live broker.
+Run on a **Windows host with an installed and logged-in MetaTrader 5 terminal**. Client devices may use any OS. The MT5 Python integration controls the local terminal; not all MT5 GUI actions are exposed. Use a strong `API_KEY`, `HOST=127.0.0.1`, and `ALLOW_TRADING=false` until explicitly ready. To expose externally, place behind HTTPS/WSS, authentication, network restrictions and rate limiting. Do not expose port 8000 publicly without those controls. The gateway exposes authenticated API endpoints; Swagger provides interactive API documentation. Historical data availability is limited by the broker and terminal history settings. Only one terminal session is managed per server process; do not use multiple uvicorn workers. This release is syntax-checked, not validated against a live broker.
 
 ## v3 additions
 
@@ -81,19 +81,14 @@ pip install -r tests/requirements.txt
 python -m pytest -q tests
 ```
 
-These tests check syntax and endpoint uniqueness. They do **not** validate broker order execution, symbol compatibility, real-time delivery or account permissions. Test with a demo account before live trading. The v4 web dashboard supports authenticated trading actions when explicitly enabled; `/docs` also exposes the API. One terminal/account per server process. WebSocket authentication requires a client capable of setting the `X-API-Key` header; ordinary browser WebSocket JavaScript cannot set arbitrary headers. Use a secure proxy for browser streaming rather than embedding secrets in URLs.
+These tests check syntax and endpoint uniqueness. They do **not** validate broker order execution, symbol compatibility, real-time delivery or account permissions. Test with a demo account before live trading. The gateway has no web dashboard; `/docs` exposes the API. One terminal/account per server process. WebSocket authentication requires a client capable of setting the `X-API-Key` header; ordinary browser WebSocket JavaScript cannot set arbitrary headers. Use a secure proxy for browser streaming rather than embedding secrets in URLs.
 
-## v4.0 — Browser trading console
+## v4.0 — API-only gateway
 
-The `/` page now offers account metrics, Market Watch, OHLCV table, open positions, pending orders, broker trading status, historical deals, and a trade form with order precheck. It does **not** store the API key in browser storage; enter it again when reopening the page. The trade form requires confirmation and is disabled when `ALLOW_TRADING=false`.
+The browser trading console has been removed. The gateway continues to expose authenticated account, market-data, history, and trading endpoints. `/` is not an application page; use `/docs` for API documentation and `/api/health` with an `X-API-Key` header to check connectivity.
 
 Additional endpoints: `GET /api/trading/status`, `GET /api/positions/summary`, and `GET /api/market/watch?limit=30`.
 
-**Important:** Do not expose the API server directly to the public internet. Use loopback binding or a trusted private network with HTTPS/WSS reverse proxy, IP restrictions and authentication. API key access is privileged; the dashboard is intended for trusted operators. Trade checks do not guarantee broker acceptance. Multi-broker support means *one active terminal/account per process*, not simultaneous access to multiple broker accounts. Run separate isolated processes/terminals for simultaneous accounts.
-
-### Tests
-
-`python -m pip install pytest` followed by `python -m pytest -q`. These are static regression tests and do not verify MT5 connectivity, order execution, or broker compatibility.
 
 ## Automatic API key provisioning
 
