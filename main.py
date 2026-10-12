@@ -55,6 +55,33 @@ def ensure_symbol(symbol):
     if not info.visible and not mt5.symbol_select(name, True): fail('Cannot select symbol',502)
     return name
 
+
+def validate_volume(symbol, volume):
+    """Reject invalid lot sizes using the current broker symbol specification."""
+    info = mt5.symbol_info(symbol)
+    if info is None:
+        fail('Symbol info unavailable', 502)
+    minimum, maximum, step = info.volume_min, info.volume_max, info.volume_step
+    if not all(math.isfinite(v) and v > 0 for v in (minimum, maximum, step)) or maximum < minimum:
+        fail('Broker volume specification unavailable', 502)
+    tolerance = step * 1e-8
+    in_range = (
+        volume >= minimum or math.isclose(volume, minimum, rel_tol=0, abs_tol=tolerance)
+    ) and (
+        volume <= maximum or math.isclose(volume, maximum, rel_tol=0, abs_tol=tolerance)
+    )
+    units = volume / step if math.isfinite(volume) else float('nan')
+    on_step = math.isfinite(units) and math.isclose(units, round(units), rel_tol=0, abs_tol=1e-8)
+    if not math.isfinite(volume) or volume <= 0 or not in_range or not on_step:
+        fail({
+            'message': 'Invalid volume for broker symbol',
+            'symbol': symbol,
+            'volume': volume if math.isfinite(volume) else str(volume),
+            'volume_min': minimum,
+            'volume_max': maximum,
+            'volume_step': step,
+        }, 422)
+
 def trading_enabled():
     if os.getenv('ALLOW_TRADING','false').lower()!='true': fail('Trading disabled by ALLOW_TRADING',403)
 
@@ -214,7 +241,9 @@ def filling_for(symbol, requested):
 def market(body: Trade):
     with LOCK:
         trading_enabled()
-        name=ensure_symbol(body.symbol); tick=checked(mt5.symbol_info_tick(name))
+        name=ensure_symbol(body.symbol)
+        validate_volume(name, body.volume)
+        tick=checked(mt5.symbol_info_tick(name))
         side=mt5.ORDER_TYPE_BUY if body.side=='buy' else mt5.ORDER_TYPE_SELL
         price=tick['ask'] if body.side=='buy' else tick['bid']
         req={'action':mt5.TRADE_ACTION_DEAL,'symbol':name,'volume':body.volume,'type':side,'price':price,'sl':body.sl,'tp':body.tp,'deviation':body.deviation,'magic':body.magic,'comment':body.comment,'type_filling':filling_for(name,body.filling)}
@@ -225,6 +254,7 @@ def pending(body: Pending):
     with LOCK:
         trading_enabled()
         name=ensure_symbol(body.symbol)
+        validate_volume(name, body.volume)
         types={('buy','limit'):mt5.ORDER_TYPE_BUY_LIMIT,('sell','limit'):mt5.ORDER_TYPE_SELL_LIMIT,('buy','stop'):mt5.ORDER_TYPE_BUY_STOP,('sell','stop'):mt5.ORDER_TYPE_SELL_STOP,('buy','stop_limit'):mt5.ORDER_TYPE_BUY_STOP_LIMIT,('sell','stop_limit'):mt5.ORDER_TYPE_SELL_STOP_LIMIT}
         req={'action':mt5.TRADE_ACTION_PENDING,'symbol':name,'volume':body.volume,'type':types[(body.side,body.kind)],'price':body.price,'sl':body.sl,'tp':body.tp,'magic':body.magic,'comment':body.comment,'type_time':mt5.ORDER_TIME_SPECIFIED if body.expiration else mt5.ORDER_TIME_GTC,'type_filling':mt5.ORDER_FILLING_RETURN}
         if body.kind=='stop_limit':
@@ -245,6 +275,7 @@ def close(body: Close):
         if not found: fail('Position not found',404)
         p=found[0]; volume=body.volume or p.volume
         if volume>p.volume: fail('Close volume exceeds position volume',422)
+        validate_volume(p.symbol, volume)
         side=mt5.ORDER_TYPE_SELL if p.type==mt5.POSITION_TYPE_BUY else mt5.ORDER_TYPE_BUY
         tick=checked(mt5.symbol_info_tick(p.symbol))
         req={'action':mt5.TRADE_ACTION_DEAL,'symbol':p.symbol,'position':p.ticket,'volume':volume,'type':side,'price':tick['bid'] if side==mt5.ORDER_TYPE_SELL else tick['ask'],'deviation':body.deviation,'type_filling':filling_for(p.symbol,None)}
@@ -302,6 +333,7 @@ ORDER_KINDS = {
 
 def build_check_request(body: CheckOrder):
     name=ensure_symbol(body.symbol)
+    validate_volume(name, body.volume)
     kind=ORDER_KINDS[(body.side,body.kind)]
     tick=checked(mt5.symbol_info_tick(name))
     if body.kind == 'market':
