@@ -105,6 +105,16 @@ def symbols(group: str | None=None):
 def symbol_resolve(symbol: str):
     with LOCK: return {'requested':symbol,'resolved':resolve(symbol)}
 
+@api_router.get('/symbols/selected')
+def selected_symbols():
+    with LOCK:
+        all_symbols=checked(mt5.symbols_get())
+        return [convert(s) for s in all_symbols if s['visible']]
+
+@api_router.get('/symbols/count')
+def symbols_count():
+    with LOCK: return {'total':checked(mt5.symbols_total())}
+
 @api_router.get('/symbols/{symbol}')
 def symbol_info(symbol: str):
     with LOCK: return checked(mt5.symbol_info(ensure_symbol(symbol)))
@@ -392,16 +402,6 @@ def historical_order(ticket: int):
 def historical_deal(ticket: int):
     with LOCK: return checked(mt5.history_deals_get(ticket=ticket))
 
-@api_router.get('/symbols/selected')
-def selected_symbols():
-    with LOCK:
-        all_symbols=checked(mt5.symbols_get())
-        return [convert(s) for s in all_symbols if s['visible']]
-
-@api_router.get('/symbols/count')
-def symbols_count():
-    with LOCK: return {'total':checked(mt5.symbols_total())}
-
 class SelectSymbol(BaseModel):
     symbol: str
     visible: bool=True
@@ -415,7 +415,7 @@ def select_symbol(body: SelectSymbol):
 
 @api_router.get('/constants')
 def constants():
-    return {'timeframes':list(TIMEFRAMES),'order_types':list(ORDER_KIN),
+    return {'timeframes':list(TIMEFRAMES),'order_types':list(ORDER_KINDS),
             'fillings':list(FILLINGS),'tick_flags':['all','info','trade']}
 
 @app.websocket('/ws/ticks')
