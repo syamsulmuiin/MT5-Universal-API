@@ -11,7 +11,7 @@ Copy `.env.example` to `.env` on the **Windows MT5 host**. Do not check `.env` i
 | `ALLOW_TRADING` | REST | Gate trade-changing REST endpoints | `false` |
 | `HOST` | REST | Listener interface | `127.0.0.1` |
 | `PORT` | REST | Listener port | `8000` |
-| `MCP_BEARER_TOKEN` | MCP | Separate MCP `Authorization: Bearer` secret, at least 32 chars | No usable default; must configure |
+| `MCP_BEARER_TOKEN` | MCP | Separate MCP `Authorization: Bearer` secret, at least 32 chars | Auto-generated if missing/placeholder |
 | `MCP_HOST` | MCP | Listener interface | `127.0.0.1` |
 | `MCP_PORT` | MCP | Listener port | `8001` |
 | `MT5_API_BASE_URL` | MCP | REST API base URL | `http://127.0.0.1:8000` |
@@ -22,7 +22,9 @@ Do **not** configure `MT5_LOGIN`, `MT5_PASSWORD`, or `MT5_SERVER`: the gateway a
 
 `python run.py` and `main.py` call the key provisioner. If the key is missing or equals `replace-with-long-random-secret`, the generator writes a new random key to `.env`. Existing custom keys are preserved. To rotate, run `python generate_api_key.py --rotate`, restart REST and MCP processes, and update REST clients.
 
-To generate an independent MCP token:
+An independent MCP token is generated automatically when missing or still a placeholder. Rotate only MCP with `python generate_api_key.py --rotate-mcp`.
+
+For manual generation:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
