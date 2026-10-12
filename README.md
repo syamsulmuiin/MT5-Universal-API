@@ -94,3 +94,14 @@ Additional endpoints: `GET /api/trading/status`, `GET /api/positions/summary`, a
 ### Tests
 
 `python -m pip install pytest` followed by `python -m pytest -q`. These are static regression tests and do not verify MT5 connectivity, order execution, or broker compatibility.
+
+## Automatic API key provisioning
+
+On first startup, `main.py` calls `generate_api_key.provision()` before loading `.env`. If `API_KEY` is absent or still the example placeholder, a cryptographically random 256-bit key is generated and stored in `.env`. Existing non-placeholder keys remain unchanged across restarts. The key is never printed by the generator. Keep `.env` private.
+
+```powershell
+python generate_api_key.py            # create only when missing
+python generate_api_key.py --rotate   # intentionally invalidate old clients
+```
+
+Restart the API after rotation and update the `X-API-Key` header in clients. To inspect your own key locally, open `.env` in a trusted editor. Never commit or share that file. For Windows service deployments, restrict NTFS access to the service account; POSIX chmod alone does not enforce Windows ACLs.
