@@ -13,7 +13,7 @@ notepad .env
 python run.py
 ```
 
-Set a long random `API_KEY`. For authenticated terminals set MT5_PATH, MT5_LOGIN, MT5_PASSWORD, MT5_SERVER. Leave `ALLOW_TRADING=false` until you have tested read-only endpoints on a demo account. To allow execution set `ALLOW_TRADING=true` and restart. Never expose port 8000 directly to the public Internet. Use a VPN or HTTPS reverse proxy, IP restrictions, and secret management. Avoid putting credentials in source control.
+The API key is generated automatically when absent. By default, the gateway attaches to `C:/Program Files/MetaTrader 5/terminal64.exe` and uses the account already logged in to that terminal. Set `MT5_PATH` only if your installation differs. `MT5_LOGIN`, `MT5_PASSWORD`, and `MT5_SERVER` are not required or read. Leave `ALLOW_TRADING=false` until you have tested read-only endpoints on a demo account. To allow execution set `ALLOW_TRADING=true` and restart. Never expose port 8000 directly to the public Internet. Use a VPN or HTTPS reverse proxy, IP restrictions, and secret management. Avoid putting credentials in source control.
 
 Open `http://127.0.0.1:8000/` for a basic account/position/order monitor, or `/docs` for full interactive API documentation. The Swagger "Authorize" function does not automatically populate the custom X-API-Key header; supply the header in your API client.
 
@@ -105,3 +105,7 @@ python generate_api_key.py --rotate   # intentionally invalidate old clients
 ```
 
 Restart the API after rotation and update the `X-API-Key` header in clients. To inspect your own key locally, open `.env` in a trusted editor. Never commit or share that file. For Windows service deployments, restrict NTFS access to the service account; POSIX chmod alone does not enforce Windows ACLs.
+
+## Active MT5 terminal login (NeuralMT5-compatible)
+
+Default `MT5_PATH=C:/Program Files/MetaTrader 5/terminal64.exe`. Open that terminal and log into your broker account first. The gateway calls `mt5.initialize(path=...)` without passing account credentials, then verifies `mt5.account_info()` has an active login. If no account is active, startup fails rather than selecting a different account. To use another terminal installation, override `MT5_PATH` in `.env`. The terminal must already be configured and authenticated. Switching the account in MT5 changes the active terminal account seen by the gateway; confirm `/api/account` before enabling trading.
