@@ -68,14 +68,17 @@ def execute(request):
 
 @asynccontextmanager
 async def lifespan(app):
-    args={}
-    if os.getenv('MT5_PATH'): args['path']=os.getenv('MT5_PATH')
-    if os.getenv('MT5_LOGIN'): args['login']=int(os.getenv('MT5_LOGIN'))
-    if os.getenv('MT5_PASSWORD'): args['password']=os.getenv('MT5_PASSWORD')
-    if os.getenv('MT5_SERVER'): args['server']=os.getenv('MT5_SERVER')
+    terminal_path = os.getenv('MT5_PATH', '').strip() or 'C:/Program Files/MetaTrader 5/terminal64.exe'
     if not os.getenv('API_KEY') or os.getenv('API_KEY')=='replace-with-long-random-secret':
         raise RuntimeError('Set a unique strong API_KEY in .env before starting')
-    if not mt5.initialize(**args): raise RuntimeError(f'MT5 initialization failed: {mt5.last_error()}')
+    if not mt5.initialize(path=terminal_path):
+        raise RuntimeError(f'MT5 initialization failed for {terminal_path}: {mt5.last_error()}')
+    account = mt5.account_info()
+    if account is None or not getattr(account, 'login', None):
+        error = mt5.last_error()
+        mt5.shutdown()
+        raise RuntimeError(f'No active logged-in MT5 account in terminal {terminal_path}: {error}')
+    logger.info('Connected to active MT5 account %s on %s', account.login, account.server)
     yield
     mt5.shutdown()
 
