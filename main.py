@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from dotenv import load_dotenv
 from generate_api_key import provision, ENV_FILE
-from fastapi import FastAPI, Depends, HTTPException, Header, Query, WebSocket, WebSocketDisconnect, Request
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Header, Query, WebSocket, WebSocketDisconnect, Request
 from pydantic import BaseModel, Field
 from fastapi.security import APIKeyHeader
 import MetaTrader5 as mt5
@@ -82,37 +82,38 @@ async def lifespan(app):
     yield
     mt5.shutdown()
 
-app=FastAPI(title='MT5 Universal API',version='4.0.0',lifespan=lifespan,dependencies=[Depends(auth)])
+app=FastAPI(title='MT5 Universal API',version='4.0.0',lifespan=lifespan)
+api_router=APIRouter(prefix='/api', dependencies=[Depends(auth)])
 
-@app.get('/api/health')
+@api_router.get('/health')
 def health():
     with LOCK: return {'connected':bool(mt5.terminal_info()),'last_error':mt5.last_error()}
 
-@app.get('/api/terminal')
+@api_router.get('/terminal')
 def terminal():
     with LOCK: return {'terminal':checked(mt5.terminal_info()),'version':mt5.version()}
 
-@app.get('/api/account')
+@api_router.get('/account')
 def account():
     with LOCK: return checked(mt5.account_info())
 
-@app.get('/api/symbols')
+@api_router.get('/symbols')
 def symbols(group: str | None=None):
     with LOCK: return checked(mt5.symbols_get(group=group) if group else mt5.symbols_get())
 
-@app.get('/api/symbols/resolve')
+@api_router.get('/symbols/resolve')
 def symbol_resolve(symbol: str):
     with LOCK: return {'requested':symbol,'resolved':resolve(symbol)}
 
-@app.get('/api/symbols/{symbol}')
+@api_router.get('/symbols/{symbol}')
 def symbol_info(symbol: str):
     with LOCK: return checked(mt5.symbol_info(ensure_symbol(symbol)))
 
-@app.get('/api/tick/{symbol}')
+@api_router.get('/tick/{symbol}')
 def tick(symbol: str):
     with LOCK: return checked(mt5.symbol_info_tick(ensure_symbol(symbol)))
 
-@app.get('/api/spread/{symbol}')
+@api_router.get('/spread/{symbol}')
 def spread(symbol: str):
     with LOCK:
         name=ensure_symbol(symbol)
@@ -120,7 +121,7 @@ def spread(symbol: str):
         points=(tick['ask']-tick['bid'])/info.point if info.point else None
         return {'symbol':name,'bid':tick['bid'],'ask':tick['ask'],'spread_price':tick['ask']-tick['bid'],'spread_points':points,'point':info.point,'time_utc':datetime.fromtimestamp(tick['time'],timezone.utc).isoformat()}
 
-@app.get('/api/ohlcv/{symbol}')
+@api_router.get('/ohlcv/{symbol}')
 def ohlcv(symbol: str, timeframe: str='M1', count: int=Query(100,ge=1,le=10000), start_pos: int=Query(0,ge=0)):
     with LOCK:
         tf=TIMEFRAMES.get(timeframe.upper())
@@ -130,13 +131,13 @@ def ohlcv(symbol: str, timeframe: str='M1', count: int=Query(100,ge=1,le=10000),
         if rates is None: fail(f'MT5 error: {mt5.last_error()}',502)
         return {'symbol':name,'timeframe':timeframe.upper(),'bars':[{'time':datetime.fromtimestamp(int(r['time']),timezone.utc).isoformat(),'open':float(r['open']),'high':float(r['high']),'low':float(r['low']),'close':float(r['close']),'tick_volume':int(r['tick_volume']),'spread':int(r['spread']),'real_volume':int(r['real_volume'])} for r in rates]}
 
-@app.get('/api/positions')
+@api_router.get('/positions')
 def positions(symbol: str | None=None, ticket: int | None=None):
     with LOCK:
         if ticket is not None: return checked(mt5.positions_get(ticket=ticket))
         return checked(mt5.positions_get(symbol=resolve(symbol)) if symbol else mt5.positions_get())
 
-@app.get('/api/orders')
+@api_router.get('/orders')
 def orders(symbol: str | None=None, ticket: int | None=None):
     with LOCK:
         if ticket is not None: return checked(mt5.orders_get(ticket=ticket))
@@ -146,11 +147,11 @@ def utc_date(d: datetime):
     if d.tzinfo is None: fail('Timestamp must include timezone, e.g. +00:00',422)
     return d.astimezone(timezone.utc)
 
-@app.get('/api/history/orders')
+@api_router.get('/history/orders')
 def history_orders(start: datetime, end: datetime):
     with LOCK: return checked(mt5.history_orders_get(utc_date(start),utc_date(end)))
 
-@app.get('/api/history/deals')
+@api_router.get('/history/deals')
 def history_deals(start: datetime, end: datetime):
     with LOCK: return checked(mt5.history_deals_get(utc_date(start),utc_date(end)))
 
@@ -199,7 +200,7 @@ def filling_for(symbol, requested):
     if info.filling_mode & 1: return mt5.ORDER_FILLING_FOK
     return mt5.ORDER_FILLING_RETURN
 
-@app.post('/api/orders/market')
+@api_router.post('/orders/market')
 def market(body: Trade):
     with LOCK:
         trading_enabled()
@@ -209,7 +210,7 @@ def market(body: Trade):
         req={'action':mt5.TRADE_ACTION_DEAL,'symbol':name,'volume':body.volume,'type':side,'price':price,'sl':body.sl,'tp':body.tp,'deviation':body.deviation,'magic':body.magic,'comment':body.comment,'type_filling':filling_for(name,body.filling)}
         return execute(req)
 
-@app.post('/api/orders/pending')
+@api_router.post('/orders/pending')
 def pending(body: Pending):
     with LOCK:
         trading_enabled()
@@ -222,11 +223,11 @@ def pending(body: Pending):
         if body.expiration: req['expiration']=body.expiration
         return execute(req)
 
-@app.post('/api/positions/stops')
+@api_router.post('/positions/stops')
 def stops(body: ModifyStops):
     with LOCK: return execute({'action':mt5.TRADE_ACTION_SLTP,'position':body.ticket,'sl':body.sl,'tp':body.tp})
 
-@app.post('/api/positions/close')
+@api_router.post('/positions/close')
 def close(body: Close):
     with LOCK:
         found=mt5.positions_get(ticket=body.ticket)
@@ -239,11 +240,11 @@ def close(body: Close):
         req={'action':mt5.TRADE_ACTION_DEAL,'symbol':p.symbol,'position':p.ticket,'volume':volume,'type':side,'price':tick['bid'] if side==mt5.ORDER_TYPE_SELL else tick['ask'],'deviation':body.deviation,'type_filling':filling_for(p.symbol,None)}
         return execute(req)
 
-@app.post('/api/orders/modify')
+@api_router.post('/orders/modify')
 def modify_pending(body: ModifyPending):
     with LOCK: return execute({'action':mt5.TRADE_ACTION_MODIFY,'order':body.ticket,'price':body.price,'sl':body.sl,'tp':body.tp,'stoplimit':body.stoplimit})
 
-@app.delete('/api/orders/{ticket}')
+@api_router.delete('/orders/{ticket}')
 def cancel(ticket: int):
     with LOCK: return execute({'action':mt5.TRADE_ACTION_REMOVE,'order':ticket})
 
@@ -254,13 +255,13 @@ class Calc(BaseModel):
     price: float=Field(gt=0)
     close_price: float | None=Field(default=None,gt=0)
 
-@app.post('/api/calculate/margin')
+@api_router.post('/calculate/margin')
 def margin(body: Calc):
     with LOCK:
         symbol=ensure_symbol(body.symbol); side=mt5.ORDER_TYPE_BUY if body.side=='buy' else mt5.ORDER_TYPE_SELL
         return {'margin':checked(mt5.order_calc_margin(side,symbol,body.volume,body.price))}
 
-@app.post('/api/calculate/profit')
+@api_router.post('/calculate/profit')
 def profit(body: Calc):
     with LOCK:
         if body.close_price is None: fail('close_price required',422)
@@ -313,14 +314,14 @@ def build_check_request(body: CheckOrder):
     if body.kind!='market': req['type_time']=mt5.ORDER_TIME_GTC
     return req
 
-@app.post('/api/orders/check')
+@api_router.post('/orders/check')
 def order_check(body: CheckOrder):
     with LOCK:
         request=build_check_request(body)
         result=checked(mt5.order_check(request))
         return {'request':request,'check':result,'valid':result.get('retcode')==0}
 
-@app.get('/api/ohlcv-range/{symbol}')
+@api_router.get('/ohlcv-range/{symbol}')
 def ohlcv_range(symbol: str, timeframe: str, start: datetime, end: datetime, limit: int=Query(10000,ge=1,le=100000)):
     with LOCK:
         tf=TIMEFRAMES.get(timeframe.upper())
@@ -337,7 +338,7 @@ def ohlcv_range(symbol: str, timeframe: str, start: datetime, end: datetime, lim
              'close':float(r['close']),'tick_volume':int(r['tick_volume']),
              'spread':int(r['spread']),'real_volume':int(r['real_volume'])} for r in rates]}
 
-@app.get('/api/ticks/{symbol}')
+@api_router.get('/ticks/{symbol}')
 def ticks(symbol: str, start: datetime, count: int=Query(1000,ge=1,le=100000),
           flags: Literal['all','info','trade']='all'):
     with LOCK:
@@ -351,7 +352,7 @@ def ticks(symbol: str, start: datetime, count: int=Query(1000,ge=1,le=100000),
             'last':float(t['last']),'volume':int(t['volume']),
             'volume_real':float(t['volume_real']),'flags':int(t['flags'])} for t in data]}
 
-@app.get('/api/ticks-range/{symbol}')
+@api_router.get('/ticks-range/{symbol}')
 def ticks_range(symbol: str, start: datetime, end: datetime,
                 flags: Literal['all','info','trade']='all',limit: int=Query(100000,ge=1,le=100000)):
     with LOCK:
@@ -368,7 +369,7 @@ def ticks_range(symbol: str, start: datetime, end: datetime,
             'last':float(t['last']),'volume':int(t['volume']),
             'volume_real':float(t['volume_real']),'flags':int(t['flags'])} for t in data]}
 
-@app.get('/api/market-depth/{symbol}')
+@api_router.get('/market-depth/{symbol}')
 def market_depth(symbol: str):
     with LOCK:
         name=ensure_symbol(symbol)
@@ -380,29 +381,29 @@ def market_depth(symbol: str):
         finally:
             mt5.market_book_release(name)
 
-@app.get('/api/history/orders-by-position/{position_id}')
+@api_router.get('/history/orders-by-position/{position_id}')
 def orders_by_position(position_id: int):
     with LOCK: return checked(mt5.history_orders_get(position=position_id))
 
-@app.get('/api/history/deals-by-position/{position_id}')
+@api_router.get('/history/deals-by-position/{position_id}')
 def deals_by_position(position_id: int):
     with LOCK: return checked(mt5.history_deals_get(position=position_id))
 
-@app.get('/api/history/order/{ticket}')
+@api_router.get('/history/order/{ticket}')
 def historical_order(ticket: int):
     with LOCK: return checked(mt5.history_orders_get(ticket=ticket))
 
-@app.get('/api/history/deal/{ticket}')
+@api_router.get('/history/deal/{ticket}')
 def historical_deal(ticket: int):
     with LOCK: return checked(mt5.history_deals_get(ticket=ticket))
 
-@app.get('/api/symbols/selected')
+@api_router.get('/symbols/selected')
 def selected_symbols():
     with LOCK:
         all_symbols=checked(mt5.symbols_get())
         return [convert(s) for s in all_symbols if s['visible']]
 
-@app.get('/api/symbols/count')
+@api_router.get('/symbols/count')
 def symbols_count():
     with LOCK: return {'total':checked(mt5.symbols_total())}
 
@@ -410,14 +411,14 @@ class SelectSymbol(BaseModel):
     symbol: str
     visible: bool=True
 
-@app.post('/api/symbols/select')
+@api_router.post('/symbols/select')
 def select_symbol(body: SelectSymbol):
     with LOCK:
         name=resolve(body.symbol)
         if not mt5.symbol_select(name,body.visible): fail(f'Symbol selection failed: {mt5.last_error()}',502)
         return {'symbol':name,'visible':body.visible}
 
-@app.get('/api/constants')
+@api_router.get('/constants')
 def constants():
     return {'timeframes':list(TIMEFRAMES),'order_types':list(ORDER_KIN),
             'fillings':list(FILLINGS),'tick_flags':['all','info','trade']}
@@ -459,7 +460,7 @@ async def websocket_ticks(websocket: WebSocket):
         except RuntimeError: pass
 
 
-@app.get('/api/ohlcv-from/{symbol}')
+@api_router.get('/ohlcv-from/{symbol}')
 def ohlcv_from(symbol: str, timeframe: str, start: datetime, count: int=Query(1000,ge=1,le=10000)):
     with LOCK:
         tf=TIMEFRAMES.get(timeframe.upper())
@@ -475,13 +476,13 @@ def serialize_bars(rates):
              'close':float(r['close']),'tick_volume':int(r['tick_volume']),
              'spread':int(r['spread']),'real_volume':int(r['real_volume'])} for r in rates]
 
-@app.get('/api/account/summary')
+@api_router.get('/account/summary')
 def account_summary():
     with LOCK:
         a=checked(mt5.account_info())
         return {k:a.get(k) for k in ('login','server','name','currency','balance','equity','profit','margin','margin_free','margin_level','leverage','trade_allowed','trade_expert')}
 
-@app.get('/api/history/summary')
+@api_router.get('/history/summary')
 def history_summary(start: datetime, end: datetime):
     with LOCK:
         a,b=utc_date(start),utc_date(end)
@@ -492,7 +493,7 @@ def history_summary(start: datetime, end: datetime):
                 'commission':sum(d.get('commission',0) for d in deals),
                 'fee':sum(d.get('fee',0) for d in deals)}
 
-@app.get('/api/market/snapshot')
+@api_router.get('/market/snapshot')
 def market_snapshot(symbols: str=Query('EURUSD',max_length=1024)):
     requested=[s.strip() for s in symbols.split(',') if s.strip()]
     if not requested or len(requested)>30: fail('Provide 1 to 30 symbols',422)
@@ -508,7 +509,7 @@ def market_snapshot(symbols: str=Query('EURUSD',max_length=1024)):
         return {'quotes':out}
 
 
-@app.get('/api/trading/status')
+@api_router.get('/trading/status')
 def trading_status():
     with LOCK:
         a=checked(mt5.account_info())
@@ -519,7 +520,7 @@ def trading_status():
                 'terminal_trade_allowed':bool(t.get('trade_allowed')),
                 'account_login':a.get('login'),'broker_server':a.get('server')}
 
-@app.get('/api/positions/summary')
+@api_router.get('/positions/summary')
 def positions_summary():
     with LOCK:
         ps=checked(mt5.positions_get())
@@ -529,7 +530,7 @@ def positions_summary():
                 'floating_profit':sum(p['profit'] for p in ps),
                 'swap':sum(p['swap'] for p in ps)}
 
-@app.get('/api/market/watch')
+@api_router.get('/market/watch')
 def market_watch(limit: int=Query(100,ge=1,le=500)):
     with LOCK:
         all_symbols=checked(mt5.symbols_get())
@@ -543,3 +544,6 @@ def market_watch(limit: int=Query(100,ge=1,le=500)):
                            'spread_points':round((t['ask']-t['bid'])/info['point'],3) if info['point'] else None,
                            'time_utc':datetime.fromtimestamp(t['time'],timezone.utc).isoformat()})
         return {'count':len(quotes),'quotes':quotes}
+
+# Register authenticated API routes after all endpoints have been declared.
+app.include_router(api_router)
