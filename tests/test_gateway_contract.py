@@ -19,7 +19,7 @@ def test_no_duplicate_api_routes():
         for dec in node.decorator_list:
             if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
                 if dec.func.attr in {"get", "post", "put", "patch", "delete", "websocket"} and dec.args and isinstance(dec.args[0], ast.Constant):
-                    routes.append((dec.func.attr, dec.args[0].value))
+                    routes.append((dec.func.attr, ('/api' if isinstance(dec.func.value, ast.Name) and dec.func.value.id == 'api_router' else '') + dec.args[0].value))
     assert len(routes) == len(set(routes)), "Duplicate method/path API routes"
 
 
@@ -27,8 +27,17 @@ def test_critical_endpoints_present():
     expected = ["/api/ohlcv/{symbol}", "/api/orders/market", "/api/orders/pending",
                 "/api/orders/check", "/api/positions/close", "/api/market-depth/{symbol}",
                 "/ws/ticks", "/api/trading/status"]
+    tree = ast.parse(SOURCE)
+    routes = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for dec in node.decorator_list:
+            if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.args and isinstance(dec.args[0], ast.Constant):
+                prefix = '/api' if isinstance(dec.func.value, ast.Name) and dec.func.value.id == 'api_router' else ''
+                routes.add(prefix + str(dec.args[0].value))
     for route in expected:
-        assert route in SOURCE, f"Missing route: {route}"
+        assert route in routes, f"Missing route: {route}"
 
 
 def test_secret_file_ignored():
