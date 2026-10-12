@@ -3,11 +3,13 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 from dotenv import load_dotenv
+from generate_api_key import provision
 from fastapi import FastAPI, Depends, HTTPException, Header, Query, WebSocket, WebSocketDisconnect, Request
 from pydantic import BaseModel, Field
 from fastapi.security import APIKeyHeader
 import MetaTrader5 as mt5
 
+provision()
 load_dotenv()
 LOCK = threading.RLock()
 logger = logging.getLogger("mt5_gateway")
