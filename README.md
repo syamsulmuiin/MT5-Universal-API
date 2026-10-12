@@ -115,3 +115,20 @@ python scripts/smoke_test_api.py --base-url https://autonomous.kasirdigital.web.
 ```
 
 The script reads `API_KEY` from the project's `.env` (or `MT5_API_KEY` from the environment), performs GET requests only, prints endpoint status codes, and exits nonzero if any check fails. It does not place orders or print secrets or account data. A failure can reflect network/proxy issues, missing broker symbols, account state, or API errors. Use a demo account for later order execution tests.
+
+## MCP adapter (read-only, separate process)
+
+The optional `mcp_server.py` provides MCP tools for health, terminal, account, symbol resolution, tick, spread, OHLCV, positions, pending orders, and deal history. It proxies the existing authenticated REST API and **does not expose trade execution tools**. No dashboard is added.
+
+Run the REST gateway and MCP adapter in separate terminals:
+
+```powershell
+pip install -r requirements.txt
+python run.py
+# In another terminal, first configure MCP_BEARER_TOKEN in .env
+python mcp_server.py
+```
+
+Set `MCP_BEARER_TOKEN` in your local `.env` to a **different** random token (at least 32 characters), e.g. generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Never commit or paste it into GitHub. Defaults: `MCP_HOST=127.0.0.1`, `MCP_PORT=8001`, `MT5_API_BASE_URL=http://127.0.0.1:8000`. HTTP MCP endpoint is `/mcp` (or `/mcp/` depending on routing). Only expose it via an HTTPS reverse proxy with suitable authentication, access logging controls, and rate limiting. Do not publish port 8001 directly.
+
+**ChatGPT connection limitation:** this adapter currently accepts a static Bearer token, **not OAuth**. ChatGPT custom remote MCP connections may require OAuth or a supported authentication flow; simply providing this URL does not guarantee ChatGPT can connect. Add an OAuth-capable proxy/authorization server before attempting such a connection. Verify support in your ChatGPT workspace. The adapter has not yet been tested against the user's running MT5 demo terminal.
