@@ -39,11 +39,12 @@ python run.py
 
 Default MT5 terminal: `C:/Program Files/MetaTrader 5/terminal64.exe`. Change `MT5_PATH` only when needed. The gateway uses the **account currently logged in to that terminal**; it does not require or read broker credentials from `.env`. If startup fails, check terminal path, active login, and Python/MT5 compatibility.
 
-On startup, `generate_api_key.py` replaces the placeholder `API_KEY` in `.env` with a random 256-bit key; it preserves an existing valid key. **Never commit `.env`.** To rotate deliberately:
+On startup, `generate_api_key.py` replaces the placeholder `API_KEY` in `.env` with a random 256-bit key; it preserves an existing valid key. **Never commit `.env`.** To rotate REST credentials deliberately:
 
 ```powershell
 python generate_api_key.py --rotate
-# Restart python run.py and update API clients.
+# Rotate MCP independently: python generate_api_key.py --rotate-mcp
+# Restart affected services and update clients.
 ```
 
 ## Configuration
@@ -56,7 +57,7 @@ See [Environment configuration](docs/CONFIGURATION.md) for a complete variable r
 | `API_KEY` | Secret for REST `X-API-Key` header | Generated automatically |
 | `ALLOW_TRADING` | Enable trade-changing REST operations | `false` |
 | `HOST`, `PORT` | REST listener | `127.0.0.1`, `8000` |
-| `MCP_BEARER_TOKEN` | Separate MCP authorization token | Required for MCP; generate manually |
+| `MCP_BEARER_TOKEN` | Separate MCP authorization token | Auto-generated if missing/placeholder |
 | `MCP_HOST`, `MCP_PORT` | MCP listener | `127.0.0.1`, `8001` |
 | `MT5_API_BASE_URL` | REST URL used by MCP adapter | `http://127.0.0.1:8000` |
 
@@ -102,7 +103,7 @@ Read [MCP integration guide](docs/MCP.md) before exposing MCP publicly.
 # First terminal: REST gateway
 python run.py
 
-# Second terminal: after configuring MCP_BEARER_TOKEN in .env
+# Second terminal: after automatic MCP_BEARER_TOKEN provisioning
 python mcp_server.py
 ```
 
