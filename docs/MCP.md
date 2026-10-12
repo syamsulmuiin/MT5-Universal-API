@@ -1,0 +1,65 @@
+# MCP integration (development)
+
+The optional `mcp_server.py` exposes **read-only** MT5 data through Model Context Protocol (MCP). It is a separate process that calls the existing REST gateway. It does not import or initialize the MT5 terminal directly.
+
+## Components
+
+```text
+MCP client -> HTTPS gateway -> MCP adapter (:8001)
+                                 | Authorization: Bearer MCP_BEARER_TOKEN
+                                 v
+                              REST (:8000)
+                                 | X-API-Key: API_KEY
+                                 v
+                              MT5 demo terminal
+```
+
+## Available tools
+
+| Tool | REST endpoint |
+| --- | --- |
+| `get_health` | `GET /api/health` |
+| `get_account` | `GET /api/account` |
+| `get_terminal` | `GET /api/terminal` |
+| `resolve_symbol` | `GET /api/symbols/resolve` |
+| `get_tick` | `GET /api/tick/{symbol}` |
+| `get_spread` | `GET /api/spread/{symbol}` |
+| `get_ohlcv` | `GET /api/ohlcv/{symbol}` |
+| `get_positions` | `GET /api/positions` |
+| `get_orders` | `GET /api/orders` |
+| `get_deal_history` | `GET /api/history/deals` |
+
+The adapter does not expose open/close order, modify SL/TP, or cancel-order tools. `get_ohlcv` limits `count` to 1–1000. Date ranges for deal history use timezone-aware ISO 8601 strings.
+
+## Setup
+
+1. Install dependencies: `python -m pip install -r requirements.txt`.
+2. Copy `.env.example` to `.env` if necessary and ensure the REST `API_KEY` is generated.
+3. Generate a separate MCP bearer token (at least 32 characters) and set `MCP_BEARER_TOKEN` in `.env`.
+4. Start `python run.py` and `python mcp_server.py` in separate Windows terminals.
+5. Test a trusted MCP client against the local streamable HTTP endpoint `http://127.0.0.1:8001/mcp`, sending `Authorization: Bearer <MCP_BEARER_TOKEN>`.
+
+The MCP service binds to `127.0.0.1:8001` by default. Keep it private until an authenticated HTTPS proxy is ready.
+
+## ChatGPT connection requirements
+
+**The current adapter is not yet a complete ChatGPT connector.** It supports static Bearer authentication, **not OAuth**. Depending on the ChatGPT plan, workspace, and custom connector capabilities, a remote MCP connector may require OAuth and additional administrative setup. A valid public HTTPS URL alone is insufficient to guarantee access.
+
+Before attempting a connection, deploy an OAuth-capable proxy/authorization service compatible with the target client, verify streamable HTTP and token handling, and connect the endpoint in the ChatGPT connector interface where supported. The ChatGPT user must authorize the connection. No connection has been established by committing this code.
+
+## Security checklist
+
+- Use different secrets for REST and MCP; do not put either in the URL or repository.
+- Keep both listeners on loopback behind TLS, access controls, and rate limiting.
+- Do not expose order execution over MCP without a separate, explicitly approved design.
+- Confirm the attached MT5 account is **demo** before running any trade-changing REST tests.
+- Never log credentials or return sensitive authentication headers to clients.
+- Revoke/rotate secrets when testing access is no longer required.
+
+## Troubleshooting
+
+- `401` from MCP: check the MCP Bearer token and proxy forwarding of `Authorization`.
+- MCP starts but tools return `401`: check `API_KEY` in the local REST gateway environment.
+- `502`/unreachable: check REST process and `MT5_API_BASE_URL`.
+- MCP tools are unavailable in ChatGPT: verify connector support and OAuth requirements, not just network reachability.
+- Missing symbol or no market data: inspect broker symbol resolution, market hours, and terminal connection.
