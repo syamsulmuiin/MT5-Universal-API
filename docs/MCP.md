@@ -35,7 +35,7 @@ The adapter does not expose open/close order, modify SL/TP, or cancel-order tool
 
 1. Install dependencies: `python -m pip install -r requirements.txt`.
 2. Copy `.env.example` to `.env` if necessary and ensure the REST `API_KEY` is generated.
-3. Generate a separate MCP bearer token (at least 32 characters) and set `MCP_BEARER_TOKEN` in `.env`.
+3. The MCP process automatically generates a separate token in `.env` when missing or still a placeholder. Existing custom tokens are preserved. To rotate only MCP, run `python generate_api_key.py --rotate-mcp`.
 4. Start `python run.py` and `python mcp_server.py` in separate Windows terminals.
 5. Test a trusted MCP client against the local streamable HTTP endpoint `http://127.0.0.1:8001/mcp`, sending `Authorization: Bearer <MCP_BEARER_TOKEN>`.
 
