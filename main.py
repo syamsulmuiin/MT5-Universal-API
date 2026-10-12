@@ -268,11 +268,6 @@ def profit(body: Calc):
         symbol=ensure_symbol(body.symbol); side=mt5.ORDER_TYPE_BUY if body.side=='buy' else mt5.ORDER_TYPE_SELL
         return {'profit':checked(mt5.order_calc_profit(side,symbol,body.volume,body.price,body.close_price))}
 
-@app.get('/')
-def index():
-    from fastapi.responses import FileResponse
-    from pathlib import Path
-    return FileResponse(Path(__file__).with_name('dashboard.html'))
 
 
 # --- Extended MT5 terminal capabilities ---
