@@ -14,10 +14,31 @@ from urllib.request import Request, urlopen
 from dotenv import load_dotenv
 from generate_api_key import provision, ENV_FILE
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 provision()
 load_dotenv(dotenv_path=ENV_FILE, override=True)
-mcp = FastMCP("MT5 Universal API (read-only)", stateless_http=True, json_response=True)
+def env_list(name, default):
+    """Read a comma-separated allowlist; an empty value keeps local defaults."""
+    return [item.strip() for item in os.getenv(name, "").split(",") if item.strip()] or default
+
+
+mcp = FastMCP(
+    "MT5 Universal API (read-only)",
+    stateless_http=True,
+    json_response=True,
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=env_list(
+            "MCP_ALLOWED_HOSTS",
+            ["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", "[::1]", "[::1]:*"],
+        ),
+        allowed_origins=env_list(
+            "MCP_ALLOWED_ORIGINS",
+            ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
+        ),
+    ),
+)
 
 
 def api(path, params=None):

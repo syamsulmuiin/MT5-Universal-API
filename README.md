@@ -59,6 +59,8 @@ See [Environment configuration](docs/CONFIGURATION.md) for a complete variable r
 | `HOST`, `PORT` | REST listener | `127.0.0.1`, `8000` |
 | `MCP_BEARER_TOKEN` | Separate MCP authorization token | Auto-generated if missing/placeholder |
 | `MCP_HOST`, `MCP_PORT` | MCP listener | `127.0.0.1`, `8001` |
+| `MCP_ALLOWED_HOSTS` | Accepted public/local Host headers, comma-separated | Local-only when empty |
+| `MCP_ALLOWED_ORIGINS` | Accepted browser origins, comma-separated | Local-only when empty |
 | `MT5_API_BASE_URL` | REST URL used by MCP adapter | `http://127.0.0.1:8000` |
 
 ## REST API

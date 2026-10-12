@@ -14,6 +14,8 @@ Copy `.env.example` to `.env` on the **Windows MT5 host**. Do not check `.env` i
 | `MCP_BEARER_TOKEN` | MCP | Separate MCP `Authorization: Bearer` secret, at least 32 chars | Auto-generated if missing/placeholder |
 | `MCP_HOST` | MCP | Listener interface | `127.0.0.1` |
 | `MCP_PORT` | MCP | Listener port | `8001` |
+| `MCP_ALLOWED_HOSTS` | MCP | Comma-separated accepted public/local Host headers | Local-only when empty |
+| `MCP_ALLOWED_ORIGINS` | MCP | Comma-separated accepted browser origins (scheme + host) | Local-only when empty |
 | `MT5_API_BASE_URL` | MCP | REST API base URL | `http://127.0.0.1:8000` |
 
 Do **not** configure `MT5_LOGIN`, `MT5_PASSWORD`, or `MT5_SERVER`: the gateway attaches to the already authenticated terminal. Verify `/api/account` before enabling trading.
@@ -60,3 +62,5 @@ Example external domain: `https://autonomous.kasirdigital.web.id`. This domain i
 ## Demo versus live
 
 The project is currently intended for **demo testing**. `ALLOW_TRADING=false` should remain the default even on demo. Set it to `true` only for explicitly authorized execution tests, and restart the REST process. The MCP adapter deliberately does not expose execution tools. Confirm account and server on every test session before enabling trade-changing operations.
+
+Public MCP domains must also be listed in `MCP_ALLOWED_HOSTS`; configure accepted browser origins with `MCP_ALLOWED_ORIGINS`. See [MCP hostname configuration](MCP.md#public-https-hostname-configuration). Restart MCP after `.env` changes.

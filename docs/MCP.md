@@ -63,3 +63,18 @@ Before attempting a connection, deploy an OAuth-capable proxy/authorization serv
 - `502`/unreachable: check REST process and `MT5_API_BASE_URL`.
 - MCP tools are unavailable in ChatGPT: verify connector support and OAuth requirements, not just network reachability.
 - Missing symbol or no market data: inspect broker symbol resolution, market hours, and terminal connection.
+
+## Public HTTPS hostname configuration
+
+Set the public hostname and accepted browser origin in your private `.env`; changing domains does not require editing Python:
+
+```dotenv
+MCP_ALLOWED_HOSTS=mcp.kasirdigital.web.id,mcp.kasirdigital.web.id:443,127.0.0.1,127.0.0.1:*,localhost,localhost:*
+MCP_ALLOWED_ORIGINS=https://mcp.kasirdigital.web.id
+```
+
+Both settings accept comma-separated values. Host entries contain no scheme or path. List a bare hostname and any explicit port used by your proxy. Origin entries include the scheme and optional port, without a path. Empty settings fall back to local-only access. Restart the MCP process after changing them.
+
+Keep `MCP_HOST=127.0.0.1` when the HTTPS proxy or tunnel runs on the same machine. The public host allowlist is independent of the listener address; binding to `0.0.0.0` does not fix host validation. DNS rebinding protection and Bearer authentication remain enabled.
+
+A `421 Invalid Host header` means the request hostname is missing from `MCP_ALLOWED_HOSTS`. A `403 Invalid Origin header` means the browser origin is missing from `MCP_ALLOWED_ORIGINS`. For Cloudflare Error 1010, inspect Security Events and configure a Browser Integrity Check exception for the MCP hostname and `/mcp` path.
