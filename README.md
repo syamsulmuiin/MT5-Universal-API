@@ -40,7 +40,7 @@ Missing or placeholder credentials are generated automatically in `.env`. Existi
 
 ## REST usage
 
-Interactive schemas are available at `/docs`; the machine-readable specification is `/openapi.json`. There is no dashboard at `/`.
+Interactive schemas are available at `/docs`; the machine-readable specification is `/openapi.json`.
 
 ```powershell
 $key = ((Get-Content .env | Where-Object { $_ -match '^API_KEY=' }) -replace '^API_KEY=', '').Trim()
@@ -75,15 +75,13 @@ Authenticated `GET /api/integration/capabilities` returns:
 
 Protocol 1 supports optional `price` on market entry and position close. An omitted price retains the current-tick behavior. `POST /api/orders/check` accepts an optional `position` ticket for a close precheck: the gateway verifies that the position exists, matches the resolved instrument, uses the opposite side and has sufficient volume. This precheck never places an order.
 
-Capabilities describe the implemented protocol, not trading permission or readiness. `ALLOW_TRADING` continues to guard mutations. This is a default gateway endpoint available to every authenticated REST client, including trading bots, dashboards and external applications. It is not restricted to NeuralMT5. Clients can check the protocol before relying on its execution fields; NeuralMT5 is one such consumer. This response describes the remote execution contract, not the full endpoint inventory. Update and restart REST before verifying this endpoint; MCP remains read-only.
+Capabilities describe protocol support. Trading permission remains controlled by `ALLOW_TRADING`; clients can read the endpoint without enabling execution.
 
 ### Generic instruments
 
-Send generic pairs such as `XAUUSD`. For six-letter pairs, populated broker `currency_base` and `currency_profit` fields must identify the requested pair. This supports broker prefixes and suffixes and distinguishes standard XAU/USD from a different 24/7 instrument. Broker names returned in responses are execution metadata; clients do not need to hard-code them.
+Use generic pairs such as `XAUUSD`. The gateway identifies the instrument from broker metadata and resolves an eligible broker prefix/suffix internally. Custom, non-tradable and invalid-quote candidates are excluded. HTTP 409 indicates that no eligible instrument or multiple equivalent active variants were found.
 
-Automatic candidates must be non-custom, permit new positions, and have finite positive bid/ask with ask >= bid. Quotes must be within `SYMBOL_TICK_MAX_AGE_SECONDS`; up to five seconds of broker clock lead is tolerated. A matching candidate may be selected in Market Watch to obtain its quote.
-
-An eligible exact generic name has priority. An inactive exact name does not mask an eligible broker variant. A unique eligible pair is selected; no eligible pair or multiple equivalent active variants return HTTP 409. Exact non-pair names remain available for historical reads. Broker order checks and execution permissions still apply.
+Detailed selection and quote-age rules are documented in [Configuration and deployment](docs/CONFIGURATION.md#generic-instrument-resolution).
 
 ### Request boundaries
 
@@ -110,26 +108,7 @@ python scripts/smoke_test_mcp.py --url http://127.0.0.1:8001/mcp --symbol XAUUSD
 
 Use the public HTTPS addresses for deployment checks. Both smoke scripts perform read-only operations and do not print credentials. Local tests use source inspection or a fake MT5 boundary; they do not establish broker execution compatibility.
 
-### Verified scope — 13 October 2026
-
-| Check | Status |
-| --- | --- |
-| The 41 existing REST operations and missing-key rejection on each | Passed remotely; pair requests used generic inputs |
-| All 21 advertised candle timeframes and historical tick/range access | Verified remotely |
-| Ten MCP tools, protocol/list operations and Bearer authentication | Passed remotely with generic pair inputs |
-| WebSocket snapshots, reconnect and authentication/input rejection | Passed remotely; unknown symbols closed 1008 and non-finite intervals were rejected |
-| Market BUY/SELL, attached/modified SL/TP, close and deal reconciliation | Verified on demo |
-| Buy/sell limit, stop and stop-limit creation, modification and cancellation | Verified on demo; orders cancelled before triggering |
-| Margin/profit calculations and lot-size boundaries | Verified remotely |
-| Order check with omitted SL/TP/filling | Verified remotely |
-| Unsupported market depth response | Verified remotely |
-| Current local tests | 40 checks passed, including the remote execution HTTP contract and existing regressions |
-| Integration capabilities endpoint | Verified publicly after restart: HTTP 200, protocol 1 and both feature flags |
-| Requested price and position-aware close precheck | Verified locally with an MT5 test double; broker execution of these new fields remains pending |
-| Generic pair routing, history-date and WebSocket corrections | Verified after restart using generic XAUUSD; simulated clock-skew boundaries remain local tests |
-| Public Swagger/Redoc pages | Automated access returned Cloudflare 403/1010; REST route results are unaffected |
-
-The latest retest placed two minimum-lot demo market trades using generic EURUSD and created, modified and cancelled all six pending order types using generic XAUUSD. Independent readback confirmed no open positions or pending orders. Route coverage is distinct from testing every optional field or broker condition. The remote `ALLOW_TRADING=false` check remains deferred. Stop-triggered execution, partial close, expiry-triggered cancellation, restart with open trades, other brokers, native OAuth integration and long-duration operation were not tested.
+Demo validation covered the existing REST operations, MCP tools, WebSocket streaming and order entry, modification, closing and cancellation. The integration capability endpoint and position-aware precheck were also checked. Broker execution with explicit entry/close prices, automatic SL/TP triggering, partial closes and restart recovery still require validation.
 
 ## Operating boundaries
 
@@ -149,7 +128,3 @@ The official MT5 Python package requires a running Windows terminal; this gatewa
 | `tests/` | Contract and behavioral regression tests |
 | `docs/CONFIGURATION.md` | Environment, deployment and updates |
 | `docs/MCP.md` | MCP tools, client setup and troubleshooting |
-
-## License
-
-No license is declared in this repository.

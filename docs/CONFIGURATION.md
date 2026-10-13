@@ -19,7 +19,15 @@ Copy `.env.example` to `.env` on the Windows MT5 host. Existing installations sh
 
 The gateway attaches to the account already logged in to MT5. It does not read `MT5_LOGIN`, `MT5_PASSWORD` or `MT5_SERVER`. Verify `/api/account` before enabling execution. Use one REST worker per terminal.
 
-Generic pairs remain client inputs; broker names are resolved internally. Resolver rules, request limits and market-depth responses are described in [REST usage](../README.md#rest-usage).
+Generic pairs remain client inputs; broker names are resolved internally. Request limits and market-depth responses are described in [REST usage](../README.md#rest-usage).
+
+## Generic instrument resolution
+
+Clients send generic pairs such as `XAUUSD`. For six-letter pairs, populated `currency_base` and `currency_profit` fields must identify the requested instrument. This supports broker prefixes and suffixes and separates different instrument variants with similar names.
+
+Candidates must be non-custom, permit new positions and have finite positive bid/ask with ask >= bid. Quotes must be no older than `SYMBOL_TICK_MAX_AGE_SECONDS`; up to five seconds of broker clock lead is tolerated. The gateway may select a candidate in Market Watch to obtain its quote.
+
+An eligible exact generic name has priority. An inactive exact name does not mask an eligible broker variant. One eligible instrument is selected; no eligible instrument or multiple equivalent active variants return HTTP 409. Exact non-pair names remain available for historical reads. Broker order checks and execution permissions still apply.
 
 ## Credentials
 
