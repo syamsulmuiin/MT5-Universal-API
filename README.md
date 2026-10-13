@@ -2,7 +2,7 @@
 
 **REST API + optional read-only MCP adapter for MetaTrader 5.** Designed for a Windows host running an authenticated MT5 desktop terminal. API clients may run on any platform.
 
-> **Status:** REST v4.0 with 41 endpoints, one tick WebSocket, and an optional read-only MCP adapter with 10 tools. Public HTTPS access and selected trading operations were verified on an Exness demo account on 13 October 2026. The final float-default fix still requires remote verification after deployment; see [Validation](#validation).
+> **Status:** REST v4.0 with 41 endpoints, one tick WebSocket, and an optional read-only MCP adapter with 10 tools. Public HTTPS access and selected trading operations were verified on an Exness demo account on 13 October 2026. The omitted-stop order check was remotely verified. Resolver eligibility and optional market-depth handling have new local regression coverage and require deployment verification; see [Validation](#validation).
 
 ## Architecture
 
@@ -48,6 +48,7 @@ See [Environment configuration](docs/CONFIGURATION.md) for a complete variable r
 | Variable | Purpose | Default/example |
 | --- | --- | --- |
 | `MT5_PATH` | Installed MT5 terminal executable | `C:/Program Files/MetaTrader 5/terminal64.exe` |
+| `SYMBOL_TICK_MAX_AGE_SECONDS` | Maximum tick age for automatic generic resolution | `300` |
 | `API_KEY` | Secret for REST `X-API-Key` header | Generated automatically |
 | `ALLOW_TRADING` | Enable trade-changing REST operations | `false` |
 | `HOST`, `PORT` | REST listener | `127.0.0.1`, `8000` |
@@ -89,7 +90,7 @@ Invoke-RestMethod 'http://127.0.0.1:8000/api/ohlcv/XAUUSD?timeframe=M5&count=100
 
 **Streaming:** `WS /ws/ticks` requires the `X-API-Key` WebSocket handshake header. This is polling-based streaming, not broker push streaming. Browser JavaScript cannot set arbitrary WebSocket headers.
 
-Check `/docs` for parameter schemas and request/response details. Volume validation uses the broker's current `volume_min`, `volume_max` and `volume_step`; invalid sizes receive HTTP 422 before MT5 order calls. Generic symbol resolution tries case-insensitive exact names, then unique prefix matches; ambiguous matches return 409. Arbitrary broker prefixes are not supported. The broker may reject requests due to trading permissions, market hours, stop distances or filling policies.
+Check `/docs` for parameter schemas and request/response details. Volume validation uses the broker's current `volume_min`, `volume_max` and `volume_step`; invalid sizes receive HTTP 422 before MT5 order calls. Generic symbol resolution preserves case-insensitive exact names for historical reads. Prefix candidates are filtered to non-custom instruments permitting new positions (long-only, short-only or full), with finite positive bid/ask, ask >= bid, and a quote no older than `SYMBOL_TICK_MAX_AGE_SECONDS`. One eligible candidate is selected; no eligible candidate or multiple eligible candidates return 409. A matched but unselected candidate is selected in Market Watch before checking its tick. Market closure or missing quotes can prevent generic resolution; use an exact broker name for historical reads. Exact-name resolution is not a guarantee of trading permission; broker order checks still apply. Arbitrary broker prefixes are not supported. The broker may reject requests due to trading permissions, market hours, stop distances or filling policies.
 
 ## MCP adapter
 
@@ -117,7 +118,7 @@ python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUS
 python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSD
 ```
 
-The six static checks in `tests/test_gateway_contract.py` cover syntax, unique routes, critical endpoints, secret-file exclusion, the default trading gate and execution guards. They do not require MT5 or place trades. Obsolete dashboard checks and duplicate tests have been removed. Static tests check contracts, not actual broker execution. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
+The six static checks in `tests/test_gateway_contract.py` cover syntax, unique routes, critical endpoints, secret-file exclusion, the default trading gate and execution guards. They do not require MT5 or place trades. Obsolete dashboard checks and duplicate tests have been removed. Static tests check contracts, not actual broker execution. `tests/test_symbol_depth.py` adds nine behavioral tests using a fake MT5 boundary and can also run with `python -m unittest discover -s tests -p test_symbol_depth.py -v`. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
 
 | Check | Status |
 | --- | --- |
@@ -130,14 +131,18 @@ The six static checks in `tests/test_gateway_contract.py` cover syntax, unique r
 | Constants, selected symbols and symbol count after route fixes | Verified |
 | Below-minimum, above-maximum and off-step volume rejection | Verified: HTTP 422 |
 | Order check with explicit SL/TP or explicit zero stops | Verified |
-| Order check with omitted SL/TP after float-default fix `755a20e` | Remote verification pending; local model tests passed |
+| Order check with omitted SL/TP/filling | Verified remotely on XAUUSDm: HTTP 200, valid=true |
+| XAUUSDm 0.01 lot entry, stop update, close; pending create/modify/delete | Verified remotely; no test positions/orders remain |
+| Buy/sell limit, stop and stop-limit order checks | Verified remotely; no execution of stop/stop-limit pending orders |
+| Generic XAUUSD eligibility filter | Nine local behavioral regressions passed; deployment verification pending |
+| Unsupported market depth response | Local regression passed; previous deployment returned 502 twice |
 | `ALLOW_TRADING=false` execution rejection | Deferred during authorized demo testing |
 | Controlled restart with an open position/order | Not tested |
 | Native ChatGPT connector/OAuth integration and other brokers | Not tested |
 
 SL/TP attachment and modification were verified; execution caused by a stop being hit was not tested. Test positions were closed and pending orders cancelled. The last remote readback showed no open positions or pending orders.
 
-The omitted-stop failure was reproduced before the final fix: Pydantic retained integer defaults `0`, while explicitly supplied values became floats. Stop-price defaults now use `0.0`. Deploy this fix and restart REST before repeating the minimal request:
+The omitted-stop failure was reproduced before the final fix: Pydantic retained integer defaults `0`, while explicitly supplied values became floats. Stop-price defaults now use `0.0`; the minimal omitted-stop request was successfully re-tested remotely on XAUUSDm. Example:
 
 ```json
 {"symbol": "EURUSDm", "side": "buy", "volume": 0.01}
@@ -155,7 +160,7 @@ Send it to `POST /api/orders/check` with the API key. This endpoint validates wi
 
 ## Limitations
 
-The official MT5 Python package requires a running Windows MT5 terminal; this gateway is **not** a direct broker API. MT5 GUI parity is not guaranteed (e.g., native charts, economic calendar, and login switching). Market depth and history depend on broker/terminal availability. Trading calls may fail due to broker-specific constraints. The tested demo flows do not establish full endpoint coverage, compatibility with other brokers, or native ChatGPT connector/OAuth support.
+The official MT5 Python package requires a running Windows MT5 terminal; this gateway is **not** a direct broker API. MT5 GUI parity is not guaranteed (e.g., native charts, economic calendar, and login switching). Market depth and history depend on broker/terminal availability. If `ticks_bookdepth=0`, the depth endpoint returns HTTP 200 with `available=false`, `reason=broker_depth_not_supported` and `levels=[]`, without attempting a subscription. Supported but empty books return `available=false`, `reason=book_empty`. Actual MT5 subscription/read failures remain HTTP 502; supported books return `available=true` and existing `levels`. Depth availability does not determine whether a symbol can be traded. Trading calls may fail due to broker-specific constraints. The tested demo flows do not establish full endpoint coverage, compatibility with other brokers, or native ChatGPT connector/OAuth support.
 
 ## Repository layout
 
@@ -174,3 +179,4 @@ docs/MCP.md                  MCP connection and security guidance
 ## License
 
 No license is declared in this repository documentation. Do not assume permission to redistribute this project.
+
