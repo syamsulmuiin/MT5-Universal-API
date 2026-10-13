@@ -1,10 +1,10 @@
-import os, threading, time, asyncio, secrets, math, logging
+import os, threading, asyncio, secrets, math, logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 from dotenv import load_dotenv
 from generate_api_key import provision, ENV_FILE
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, Header, Query, WebSocket, WebSocketDisconnect, Request
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from fastapi.security import APIKeyHeader
 import MetaTrader5 as mt5

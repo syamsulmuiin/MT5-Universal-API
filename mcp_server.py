@@ -6,7 +6,6 @@ gateway for ChatGPT remote connectors; bearer-token mode is for trusted MCP clie
 import json
 import os
 import secrets
-from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen

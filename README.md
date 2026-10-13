@@ -117,7 +117,7 @@ python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUS
 python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSD
 ```
 
-Static tests check contracts, not actual broker execution. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
+The six static checks in `tests/test_gateway_contract.py` cover syntax, unique routes, critical endpoints, secret-file exclusion, the default trading gate and execution guards. They do not require MT5 or place trades. Obsolete dashboard checks and duplicate tests have been removed. Static tests check contracts, not actual broker execution. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
 
 | Check | Status |
 | --- | --- |
