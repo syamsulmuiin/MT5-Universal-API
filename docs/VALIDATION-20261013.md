@@ -35,7 +35,7 @@ The remote deployment already includes the unsupported-depth fix. Three issues w
 
 ## Symbol resolution
 
-`XAUUSDreplay` is custom and is excluded from automatic prefix candidates. `XAUUSD247m` initially had no prices, but later obtained fresh prices after selection. Both XAUUSDm and XAUUSD247m were non-custom/full-mode and both buy/sell order checks returned valid=true. Therefore `XAUUSD` legitimately returns HTTP 409 with these two candidates rather than choosing a different gold instrument silently. Use `XAUUSDm` explicitly for the standard instrument. Exact-name resolution remains available for historical data and is not proof of execution permission by itself.
+`XAUUSDreplay` is custom and is excluded from automatic prefix candidates. `XAUUSD247m` initially had no prices, but later obtained fresh prices after selection. Both XAUUSDm and XAUUSD247m were non-custom/full-mode and both buy/sell order checks returned valid=true. The earlier resolver therefore returned HTTP 409 with these two name-prefix candidates. This exposed a missing instrument-identity check: the standard instrument reports XAU/USD, whereas the 24/7 variant reports USD/USD. The subsequent correction matches base/profit currency metadata, so clients retain generic `XAUUSD` and the broker symbol is resolved internally. Exact-name resolution remains available for historical data and is not proof of execution permission by itself.
 
 The preflight also observed a transient “No eligible” response. WebSocket measurements showed broker ticks leading the host clock by about 0.4 seconds. The resolver correction measures age after reading each quote and permits at most five seconds of future clock skew, while continuing to reject stale and far-future ticks. Commit 22ad462 contains this correction; deployment verification remains pending.
 
@@ -77,14 +77,14 @@ git pull --ff-only origin main
 python run.py
 ```
 
-Keep the existing private .env. MCP receives resolver/history behavior through REST; no credential rotation is required. Then run the read-only smoke scripts with the exact instrument:
+Keep the existing private .env. MCP receives resolver/history behavior through REST; no credential rotation is required. Then run the read-only smoke scripts with the generic instrument:
 
 ```powershell
-python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSDm --timeout 25
-python scripts/smoke_test_mcp.py --url https://mcp.kasirdigital.web.id/mcp --symbol XAUUSDm --timeout 25
+python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSD --timeout 25
+python scripts/smoke_test_mcp.py --url https://mcp.kasirdigital.web.id/mcp --symbol XAUUSD --timeout 25
 ```
 
-Retest small future tick timestamps, reversed/equal history dates, invalid WebSocket symbols and non-finite intervals after restart. Generic XAUUSD may continue to return 409 when both variants are eligible; this is expected.
+Retest small future tick timestamps, reversed/equal history dates, invalid WebSocket symbols and non-finite intervals after restart. Generic XAUUSD should resolve the eligible standard XAU/USD instrument and exclude the different 24/7 and custom replay instruments. Multiple equivalent active XAU/USD broker variants still remain ambiguous; an eligible exact generic name has priority.
 
 ## REST operation matrix
 
@@ -131,3 +131,7 @@ Retest small future tick timestamps, reversed/equal history dates, invalid WebSo
 | POST | `/api/positions/close` | Tested |
 | POST | `/api/positions/stops` | Tested |
 | POST | `/api/symbols/select` | Tested |
+
+## Subsequent generic-pair correction
+
+At the user’s request, clients continue to use generic pair inputs. Six-letter pair requests filter populated broker currency metadata by base plus profit currency. This also supports broker prefixes. The 24/7 variant remains excluded even with fresh prices because its USD/USD identity differs from XAU/USD. Inactive exact generic symbols no longer mask an eligible suffix variant. The updated resolver was checked locally against current remote broker metadata/ticks and resolved XAUUSD to the standard broker instrument. This is local code with live input data, not proof of deployment. Sixteen resolver/depth tests plus seven input-boundary tests and six existing contract checks passed (29 checks). Remote generic API/MCP verification requires updating and restarting REST.

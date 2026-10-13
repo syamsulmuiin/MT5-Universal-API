@@ -43,13 +43,24 @@ def checked(value):
 def resolve(symbol: str):
     names = mt5.symbols_get()
     if names is None: fail(f'MT5 symbols error: {mt5.last_error()}', 502)
-    requested = symbol.upper()
+    requested = symbol.strip().upper()
+    pair_request = len(requested) == 6 and requested.isalpha()
     exact = next((x.name for x in names if x.name.upper()==requested), None)
-    if exact: return exact
-    candidates = [x for x in names if x.name.upper().startswith(requested)]
+    if exact and not pair_request: return exact
+    def pair_identity(info):
+        base = getattr(info, 'currency_base', '').upper()
+        quote = getattr(info, 'currency_profit', '').upper()
+        return base + quote if base and quote else None
+    candidates = [x for x in names if x.name.upper().startswith(requested)
+                  or (pair_request and pair_identity(x) == requested)]
     if not candidates: fail(f'Symbol {symbol} not found',404)
     matches = []
     for info in candidates:
+        # Matching the name prefix alone can confuse a different instrument
+        # (e.g. XAUUSD247m, with USD/USD metadata) with standard XAU/USD.
+        identity = pair_identity(info)
+        if pair_request and identity is not None and identity != requested:
+            continue
         # Exact names remain available for historical/read-only queries.
         # Automatic generic selection must not choose custom/replay symbols,
         # disabled/close-only instruments, or absent/stale quotes.
@@ -71,6 +82,7 @@ def resolve(symbol: str):
         if tick.ask < tick.bid or not -5 <= age <= SYMBOL_TICK_MAX_AGE_SECONDS:
             continue
         matches.append(info.name)
+    if exact in matches: return exact
     if len(matches)==1: return matches[0]
     if not matches:
         fail({'message':'No eligible broker symbol with a fresh valid quote; supply exact symbol for historical data',

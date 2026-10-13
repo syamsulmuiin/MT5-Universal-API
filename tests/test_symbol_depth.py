@@ -36,8 +36,39 @@ class SymbolDepthTests(unittest.TestCase):
         exec(compile(ast.Module(body=funcs, type_ignores=[]), '<gateway>', 'exec'), self.env)
 
     def symbol(self, name, **kwargs):
-        return SimpleNamespace(name=name, custom=False, trade_mode=4,
-                               visible=True, ticks_bookdepth=0, **kwargs)
+        defaults = dict(name=name, custom=False, trade_mode=4, visible=True,
+                        ticks_bookdepth=0, currency_base='XAU', currency_profit='USD')
+        defaults.update(kwargs)
+        return SimpleNamespace(**defaults)
+
+    def test_generic_excludes_247_variant_even_with_fresh_quotes(self):
+        standard = self.symbol('XAUUSDm')
+        variant = self.symbol('XAUUSD247m', currency_base='USD')
+        self.mt5.symbols_get.return_value = [variant, standard]
+        self.mt5.symbol_info_tick.return_value = SimpleNamespace(bid=100, ask=101, time=self.now)
+        self.assertEqual(self.env['resolve']('XAUUSD'), 'XAUUSDm')
+        self.mt5.symbol_info_tick.assert_called_once_with('XAUUSDm')
+
+    def test_generic_supports_broker_prefix_from_pair_metadata(self):
+        self.mt5.symbols_get.return_value = [self.symbol('broker.XAUUSD.vx')]
+        self.mt5.symbol_info_tick.return_value = SimpleNamespace(bid=100, ask=101, time=self.now)
+        self.assertEqual(self.env['resolve']('xauusd'), 'broker.XAUUSD.vx')
+
+    def test_disabled_exact_generic_does_not_mask_active_suffix(self):
+        self.mt5.symbols_get.return_value = [self.symbol('XAUUSD', trade_mode=0), self.symbol('XAUUSDm')]
+        self.mt5.symbol_info_tick.return_value = SimpleNamespace(bid=100, ask=101, time=self.now)
+        self.assertEqual(self.env['resolve']('XAUUSD'), 'XAUUSDm')
+
+    def test_active_exact_generic_has_priority(self):
+        self.mt5.symbols_get.return_value = [self.symbol('XAUUSDm'), self.symbol('XAUUSD')]
+        self.mt5.symbol_info_tick.return_value = SimpleNamespace(bid=100, ask=101, time=self.now)
+        self.assertEqual(self.env['resolve']('XAUUSD'), 'XAUUSD')
+
+    def test_inactive_standard_does_not_fall_back_to_different_instrument(self):
+        self.mt5.symbols_get.return_value = [self.symbol('XAUUSDm', trade_mode=0), self.symbol('XAUUSD247m', currency_base='USD')]
+        with self.assertRaises(GatewayError) as caught:
+            self.env['resolve']('XAUUSD')
+        self.assertEqual(caught.exception.status, 409)
 
     def test_real_symbol_wins_over_replay_and_zero_quotes(self):
         real = self.symbol('XAUUSDm')

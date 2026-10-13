@@ -82,7 +82,7 @@ The public Bearer endpoint passed initialization, tool listing, account/terminal
 
 ## Resolver eligibility update
 
-`resolve_symbol` uses the REST resolver: generic prefix candidates must be non-custom, permit new positions and have fresh valid quotes. An exact broker name preserves access to historical data. HTTP 409 means no eligible candidate or several eligible candidates; the MCP adapter reports it as a tool error. Deploy and restart REST to apply this behavior; the ten MCP tools are unchanged. Use the exact `/mcp` public path. In the 13 October 2026 test, `/` and `/mcp/` were blocked by Cloudflare 1010 while `/mcp` succeeded.
+`resolve_symbol` uses the REST resolver: generic pair candidates must match broker base/profit currency metadata, be non-custom, permit new positions and have fresh valid quotes. Clients keep `XAUUSD`; the adapter uses the gateway’s internal broker mapping. A USD/USD 24/7 instrument is not a matching XAU/USD pair. An exact broker name preserves access to historical data. HTTP 409 means no eligible candidate or several eligible candidates; the MCP adapter reports it as a tool error. Deploy and restart REST to apply this behavior; the ten MCP tools are unchanged. Use the exact `/mcp` public path. In the 13 October 2026 test, `/` and `/mcp/` were blocked by Cloudflare 1010 while `/mcp` succeeded.
 
 ## Date validation
 
