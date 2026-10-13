@@ -93,7 +93,7 @@ MCP Host/origin allowlists are documented in [MCP integration](MCP.md#host-and-o
 | Generic resolver HTTP 409 | Current gateway version, pair metadata, trading mode, quote age and equivalent active candidates |
 | MT5 HTTP 502 | Terminal connection and the specific broker operation |
 | Depth `available=false` | Optional broker depth is unsupported or empty; inspect `reason` |
-| Cloudflare error 1010 | Matching Security Event and Browser Integrity Check rule |
+| Cloudflare error 1010 | Matching Security Event and Browser Integrity Check rule; API paths and documentation paths may have different exceptions |
 
 If Cloudflare Security Events confirm Browser Integrity Check is blocking the client, scope an exception to the affected service paths. For REST:
 
@@ -102,3 +102,5 @@ If Cloudflare Security Events confirm Browser Integrity Check is blocking the cl
 ```
 
 For MCP, scope it to the MCP hostname and exact `/mcp` path. Authentication remains required. Inspect the event's Ray ID before changing unrelated protections.
+
+The API-path exception above does not include `/docs` or `/redoc`. In the successful generic API/MCP retest, these documentation pages returned Cloudflare 403/1010 to the automated client. This is an edge-access restriction, not evidence that REST routes failed. If programmatic documentation access is required, review matching Security Events and scope any additional exception to the intended documentation paths.

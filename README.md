@@ -101,20 +101,20 @@ Use the public HTTPS addresses for deployment checks. Both smoke scripts perform
 
 | Check | Status |
 | --- | --- |
-| All 41 REST operations and missing-key rejection on each | Exercised remotely |
+| All 41 REST operations and missing-key rejection on each | Passed remotely; pair requests used generic inputs |
 | All 21 advertised candle timeframes and historical tick/range access | Verified remotely |
-| Ten MCP tools, protocol/list operations and Bearer authentication | Exercised remotely; generic resolver was corrected subsequently |
-| WebSocket snapshots, reconnect and authentication/input rejection | Exercised remotely; client-error classification was corrected subsequently |
+| Ten MCP tools, protocol/list operations and Bearer authentication | Passed remotely with generic pair inputs |
+| WebSocket snapshots, reconnect and authentication/input rejection | Passed remotely; unknown symbols closed 1008 and non-finite intervals were rejected |
 | Market BUY/SELL, attached/modified SL/TP, close and deal reconciliation | Verified on demo |
 | Buy/sell limit, stop and stop-limit creation, modification and cancellation | Verified on demo; orders cancelled before triggering |
 | Margin/profit calculations and lot-size boundaries | Verified remotely |
 | Order check with omitted SL/TP/filling | Verified remotely |
 | Unsupported market depth response | Verified remotely |
 | Current local tests | 30 checks passed: 24 behavioral tests and 6 contract checks |
-| Latest generic identity, tick-clock, history-date and WebSocket corrections | Local verification complete; public generic-input retest still showed earlier behavior |
-| Latest public retest | Incomplete: generic resolution returned 409; Cloudflare 502 occurred, then the test environment blocked further domain access |
+| Generic pair routing, history-date and WebSocket corrections | Verified after restart using generic XAUUSD; simulated clock-skew boundaries remain local tests |
+| Public Swagger/Redoc pages | Automated access returned Cloudflare 403/1010; REST route results are unaffected |
 
-Earlier execution-test positions were closed and pending orders cancelled. No new trades were placed during the latest blocked generic-input retest. Route coverage is distinct from testing every optional field or broker condition. The remote `ALLOW_TRADING=false` check remains deferred. Stop-triggered execution, partial close, expiry-triggered cancellation, restart with open trades, other brokers, native OAuth integration and long-duration operation were not tested.
+The latest retest placed two minimum-lot demo market trades using generic EURUSD and created, modified and cancelled all six pending order types using generic XAUUSD. Independent readback confirmed no open positions or pending orders. Route coverage is distinct from testing every optional field or broker condition. The remote `ALLOW_TRADING=false` check remains deferred. Stop-triggered execution, partial close, expiry-triggered cancellation, restart with open trades, other brokers, native OAuth integration and long-duration operation were not tested.
 
 ## Operating boundaries
 
