@@ -41,6 +41,7 @@ def main():
         "/api/account",
         "/api/account/summary",
         "/api/trading/status",
+        "/api/integration/capabilities",
         "/api/symbols/count",
         "/api/symbols/resolve?symbol=" + symbol,
         "/api/tick/" + symbol,
@@ -58,6 +59,9 @@ def main():
         try:
             with urlopen(req, timeout=args.timeout) as response:
                 data = json.load(response)
+                if path == "/api/integration/capabilities":
+                    if not isinstance(data, dict) or data.get("remote_execution_protocol") != 1 or data.get("position_order_check") is not True or data.get("requested_price") is not True:
+                        raise ValueError("Unsupported integration contract")
                 summary = {"type": type(data).__name__}
                 if isinstance(data, dict):
                     summary["fields"] = list(data)[:12]

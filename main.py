@@ -244,6 +244,7 @@ def history_deals(start: datetime, end: datetime):
     with LOCK: return checked(mt5.history_deals_get(*utc_range(start,end)))
 
 class Trade(BaseModel):
+    price: float | None = Field(default=None,gt=0)
     symbol: str
     side: Literal['buy','sell']
     volume: float=Field(gt=0)
@@ -273,6 +274,7 @@ class ModifyPending(BaseModel):
     stoplimit: float=Field(default=0.0,ge=0)
 
 class Close(BaseModel):
+    price: float | None = Field(default=None,gt=0)
     ticket: int
     volume: float | None=Field(default=None,gt=0)
     deviation: int=Field(default=20,ge=0)
@@ -296,7 +298,7 @@ def market(body: Trade):
         validate_volume(name, body.volume)
         tick=checked(mt5.symbol_info_tick(name))
         side=mt5.ORDER_TYPE_BUY if body.side=='buy' else mt5.ORDER_TYPE_SELL
-        price=tick['ask'] if body.side=='buy' else tick['bid']
+        price=body.price if body.price is not None else (tick['ask'] if body.side=='buy' else tick['bid'])
         req={'action':mt5.TRADE_ACTION_DEAL,'symbol':name,'volume':body.volume,'type':side,'price':price,'sl':body.sl,'tp':body.tp,'deviation':body.deviation,'magic':body.magic,'comment':body.comment,'type_filling':filling_for(name,body.filling)}
         return execute(req)
 
@@ -329,7 +331,7 @@ def close(body: Close):
         validate_volume(p.symbol, volume)
         side=mt5.ORDER_TYPE_SELL if p.type==mt5.POSITION_TYPE_BUY else mt5.ORDER_TYPE_BUY
         tick=checked(mt5.symbol_info_tick(p.symbol))
-        req={'action':mt5.TRADE_ACTION_DEAL,'symbol':p.symbol,'position':p.ticket,'volume':volume,'type':side,'price':tick['bid'] if side==mt5.ORDER_TYPE_SELL else tick['ask'],'deviation':body.deviation,'type_filling':filling_for(p.symbol,None)}
+        req={'action':mt5.TRADE_ACTION_DEAL,'symbol':p.symbol,'position':p.ticket,'volume':volume,'type':side,'price':body.price if body.price is not None else (tick['bid'] if side==mt5.ORDER_TYPE_SELL else tick['ask']),'deviation':body.deviation,'type_filling':filling_for(p.symbol,None)}
         return execute(req)
 
 @api_router.post('/orders/modify')
@@ -364,6 +366,7 @@ def profit(body: Calc):
 
 # --- Extended MT5 terminal capabilities ---
 class CheckOrder(BaseModel):
+    position: int | None = Field(default=None,gt=0)
     symbol: str
     side: Literal['buy','sell']
     volume: float = Field(gt=0)
@@ -396,6 +399,15 @@ def build_check_request(body: CheckOrder):
          'symbol':name,'volume':body.volume,'type':kind,'price':price,
          'sl':body.sl,'tp':body.tp,'deviation':body.deviation,
          'type_filling':filling_for(name,body.filling) if body.kind=='market' else mt5.ORDER_FILLING_RETURN}
+    if body.position is not None:
+        if body.kind != 'market': fail('position requires market order',422)
+        positions = mt5.positions_get(ticket=body.position)
+        if positions is None: fail('Position lookup failed',502)
+        if not positions: fail('Position not found',404)
+        p = positions[0]
+        if p.symbol != name or p.type == kind: fail('Close check requires matching symbol and opposite side',422)
+        if body.volume > p.volume: fail('Close volume exceeds position volume',422)
+        req['position'] = body.position
     if body.kind=='stop_limit':
         if not body.stoplimit: fail('stoplimit required',422)
         req['stoplimit']=body.stoplimit
@@ -633,5 +645,9 @@ def market_watch(limit: int=Query(100,ge=1,le=500)):
         return {'count':len(quotes),'quotes':quotes}
 
 # Register authenticated API routes after all endpoints have been declared.
+@api_router.get('/integration/capabilities')
+def integration_capabilities():
+    return {'remote_execution_protocol': 1, 'position_order_check': True, 'requested_price': True}
+
 app.include_router(api_router)
 

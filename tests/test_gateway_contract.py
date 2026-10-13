@@ -26,7 +26,7 @@ def test_no_duplicate_api_routes():
 def test_critical_endpoints_present():
     expected = ["/api/ohlcv/{symbol}", "/api/orders/market", "/api/orders/pending",
                 "/api/orders/check", "/api/positions/close", "/api/market-depth/{symbol}",
-                "/ws/ticks", "/api/trading/status", "/api/ohlcv-from/{symbol}",
+                "/ws/ticks", "/api/integration/capabilities", "/api/trading/status", "/api/ohlcv-from/{symbol}",
                 "/api/history/summary", "/api/market/snapshot"]
     tree = ast.parse(SOURCE)
     routes = set()
@@ -58,3 +58,4 @@ def test_trading_routes_guarded():
              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     for name in ("market", "pending", "execute"):
         assert "trading_enabled()" in ast.unparse(funcs[name])
+

@@ -88,6 +88,7 @@ MCP Host/origin allowlists are documented in [MCP integration](MCP.md#host-and-o
 | REST startup fails | Terminal path, active account, Windows permissions and Python/MT5 compatibility |
 | Address already in use | Existing process on the configured port; stop it before restarting |
 | Traceback line text does not match the operation | Source files were replaced while a process was still running; stop it, update, then start the intended installation |
+| Integration capabilities HTTP 404 | Running REST source predates protocol 1; update the intended installation, stop the old REST process and restart it |
 | REST HTTP 401 | API key and forwarding of `X-API-Key` |
 | MCP HTTP 401 | MCP token and forwarding of `Authorization` |
 | Generic resolver HTTP 409 | Current gateway version, pair metadata, trading mode, quote age and equivalent active candidates |
@@ -104,3 +105,5 @@ If Cloudflare Security Events confirm Browser Integrity Check is blocking the cl
 For MCP, scope it to the MCP hostname and exact `/mcp` path. Authentication remains required. Inspect the event's Ray ID before changing unrelated protections.
 
 The API-path exception above does not include `/docs` or `/redoc`. In the successful generic API/MCP retest, these documentation pages returned Cloudflare 403/1010 to the automated client. This is an edge-access restriction, not evidence that REST routes failed. If programmatic documentation access is required, review matching Security Events and scope any additional exception to the intended documentation paths.
+
+The NeuralMT5 integration contract is defined in [README](../README.md#neuralmt5-integration-contract). After updating REST, verify `/api/integration/capabilities` with the existing `X-API-Key`; it must return protocol 1 and both supported features. Preserve `.env` and existing data/logs. No new environment variables or credential rotation are required.

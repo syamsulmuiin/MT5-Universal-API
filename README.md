@@ -2,7 +2,7 @@
 
 REST API and an optional read-only MCP service for a Windows MetaTrader 5 terminal. Clients can run on any platform and use generic instruments such as `XAUUSD` and `EURUSD`; the gateway resolves broker symbols internally.
 
-The gateway provides **41 REST operations**, a tick WebSocket and **10 MCP tools**. It uses the account already logged in to the terminal. REST execution is controlled by `ALLOW_TRADING`; MCP exposes data access only.
+The gateway provides **42 REST operations**, a tick WebSocket and **10 MCP tools**. It uses the account already logged in to the terminal. REST execution is controlled by `ALLOW_TRADING`; MCP exposes data access only.
 
 ## Architecture
 
@@ -56,6 +56,7 @@ Paths below use the `/api` prefix. Refer to `/docs` for request fields, limits a
 
 | Area | Operations |
 | --- | --- |
+| Integration | GET `/integration/capabilities` |
 | Status and account | GET `/health`, `/terminal`, `/account`, `/account/summary`, `/trading/status`, `/constants` |
 | Symbols | GET `/symbols`, `/symbols/count`, `/symbols/selected`, `/symbols/resolve`, `/symbols/{symbol}`; POST `/symbols/select` |
 | Quotes | GET `/tick/{symbol}`, `/spread/{symbol}`, `/market/snapshot`, `/market/watch` |
@@ -63,6 +64,18 @@ Paths below use the `/api` prefix. Refer to `/docs` for request fields, limits a
 | Positions and orders | GET `/positions`, `/positions/summary`, `/orders`; POST `/orders/check`, `/orders/market`, `/orders/pending`, `/orders/modify`, `/positions/stops`, `/positions/close`; DELETE `/orders/{ticket}` |
 | History | GET `/history/orders`, `/history/deals`, `/history/orders-by-position/{position_id}`, `/history/deals-by-position/{position_id}`, `/history/order/{ticket}`, `/history/deal/{ticket}`, `/history/summary` |
 | Calculations | POST `/calculate/margin`, `/calculate/profit` |
+
+### NeuralMT5 integration contract
+
+Authenticated `GET /api/integration/capabilities` returns:
+
+```json
+{"remote_execution_protocol": 1, "position_order_check": true, "requested_price": true}
+```
+
+Protocol 1 supports optional `price` on market entry and position close. An omitted price retains the current-tick behavior. `POST /api/orders/check` accepts an optional `position` ticket for a close precheck: the gateway verifies that the position exists, matches the resolved instrument, uses the opposite side and has sufficient volume. This precheck never places an order.
+
+Capabilities describe the implemented protocol, not trading permission or readiness. `ALLOW_TRADING` continues to guard mutations. The NeuralMT5 client refuses remote execution when the endpoint is missing or its required fields are absent. Update and restart REST before verifying this endpoint; MCP remains read-only.
 
 ### Generic instruments
 
@@ -101,7 +114,7 @@ Use the public HTTPS addresses for deployment checks. Both smoke scripts perform
 
 | Check | Status |
 | --- | --- |
-| All 41 REST operations and missing-key rejection on each | Passed remotely; pair requests used generic inputs |
+| The 41 existing REST operations and missing-key rejection on each | Passed remotely; pair requests used generic inputs |
 | All 21 advertised candle timeframes and historical tick/range access | Verified remotely |
 | Ten MCP tools, protocol/list operations and Bearer authentication | Passed remotely with generic pair inputs |
 | WebSocket snapshots, reconnect and authentication/input rejection | Passed remotely; unknown symbols closed 1008 and non-finite intervals were rejected |
@@ -110,7 +123,8 @@ Use the public HTTPS addresses for deployment checks. Both smoke scripts perform
 | Margin/profit calculations and lot-size boundaries | Verified remotely |
 | Order check with omitted SL/TP/filling | Verified remotely |
 | Unsupported market depth response | Verified remotely |
-| Current local tests | 30 checks passed: 24 behavioral tests and 6 contract checks |
+| Current local tests | 40 checks passed, including the NeuralMT5 HTTP contract and existing regressions |
+| New integration endpoint and protocol 1 price/close-check support | Verified locally; public deployment verification pending |
 | Generic pair routing, history-date and WebSocket corrections | Verified after restart using generic XAUUSD; simulated clock-skew boundaries remain local tests |
 | Public Swagger/Redoc pages | Automated access returned Cloudflare 403/1010; REST route results are unaffected |
 

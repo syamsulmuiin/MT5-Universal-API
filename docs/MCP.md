@@ -76,3 +76,5 @@ Keep `MCP_HOST=127.0.0.1` when the proxy is local. The Host allowlist is indepen
 | Date-range tool error | Supply timezone-aware timestamps in ascending order |
 
 After the gateway restart on 13 October 2026, the generic-input retest verified all ten tools, protocol/list operations, Bearer rejection and ascending-date validation. Generic `XAUUSD` resolution succeeded through the REST gateway. Current validation status and deployment checks are maintained in [README validation](../README.md#validation).
+
+The authenticated REST `/api/integration/capabilities` endpoint is used by NeuralMT5 to verify remote execution compatibility. It does not add MCP execution tools or change Bearer authentication. HTTP 404 at that path requires updating and restarting REST, not changing the MCP URL or token.
