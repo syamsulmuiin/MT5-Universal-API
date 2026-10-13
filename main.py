@@ -213,13 +213,18 @@ def utc_date(d: datetime):
     if d.tzinfo is None: fail('Timestamp must include timezone, e.g. +00:00',422)
     return d.astimezone(timezone.utc)
 
+def utc_range(start: datetime, end: datetime):
+    a, b = utc_date(start), utc_date(end)
+    if a >= b: fail('start must be before end',422)
+    return a, b
+
 @api_router.get('/history/orders')
 def history_orders(start: datetime, end: datetime):
-    with LOCK: return checked(mt5.history_orders_get(utc_date(start),utc_date(end)))
+    with LOCK: return checked(mt5.history_orders_get(*utc_range(start,end)))
 
 @api_router.get('/history/deals')
 def history_deals(start: datetime, end: datetime):
-    with LOCK: return checked(mt5.history_deals_get(utc_date(start),utc_date(end)))
+    with LOCK: return checked(mt5.history_deals_get(*utc_range(start,end)))
 
 class Trade(BaseModel):
     symbol: str
@@ -497,8 +502,9 @@ async def websocket_ticks(websocket: WebSocket):
         await websocket.close(code=1008)
         return
     try:
-        interval=max(0.2,min(60.0,float(websocket.query_params.get('interval','1'))))
+        interval=float(websocket.query_params.get('interval','1'))
         if not math.isfinite(interval): raise ValueError('invalid interval')
+        interval=max(0.2,min(60.0,interval))
     except ValueError:
         await websocket.close(code=1008)
         return
@@ -515,6 +521,9 @@ async def websocket_ticks(websocket: WebSocket):
             await asyncio.sleep(interval)
     except WebSocketDisconnect:
         pass
+    except HTTPException as exc:
+        try: await websocket.close(code=1008 if exc.status_code < 500 else 1011)
+        except RuntimeError: pass
     except Exception:
         logger.exception('WebSocket tick stream failed')
         try: await websocket.close(code=1011)

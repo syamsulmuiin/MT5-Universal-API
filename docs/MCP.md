@@ -83,3 +83,7 @@ The public Bearer endpoint passed initialization, tool listing, account/terminal
 ## Resolver eligibility update
 
 `resolve_symbol` uses the REST resolver: generic prefix candidates must be non-custom, permit new positions and have fresh valid quotes. An exact broker name preserves access to historical data. HTTP 409 means no eligible candidate or several eligible candidates; the MCP adapter reports it as a tool error. Deploy and restart REST to apply this behavior; the ten MCP tools are unchanged. Use the exact `/mcp` public path. In the 13 October 2026 test, `/` and `/mcp/` were blocked by Cloudflare 1010 while `/mcp` succeeded.
+
+## Date validation
+
+Deal-history timestamps require explicit timezone information and `start < end`. The REST gateway rejects reversed or equal ranges with HTTP 422 before invoking MT5; MCP reports this as `isError=true`. This correction requires a REST process restart after updating the project.

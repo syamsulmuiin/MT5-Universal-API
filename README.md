@@ -118,7 +118,7 @@ python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUS
 python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSD
 ```
 
-The six static checks in `tests/test_gateway_contract.py` cover syntax, unique routes, critical endpoints, secret-file exclusion, the default trading gate and execution guards. They do not require MT5 or place trades. Obsolete dashboard checks and duplicate tests have been removed. Static tests check contracts, not actual broker execution. `tests/test_symbol_depth.py` adds eleven behavioral tests using a fake MT5 boundary and can also run with `python -m unittest discover -s tests -p test_symbol_depth.py -v`. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
+The six static checks in `tests/test_gateway_contract.py` cover syntax, unique routes, critical endpoints, secret-file exclusion, the default trading gate and execution guards. They do not require MT5 or place trades. Obsolete dashboard checks and duplicate tests have been removed. Static tests check contracts, not actual broker execution. `tests/test_input_boundaries.py` adds seven date/WebSocket behavioral tests; run all 18 behavioral cases with `python -m unittest discover -s tests -p "test_*.py" -v`. `tests/test_symbol_depth.py` adds eleven behavioral tests using a fake MT5 boundary and can also run with `python -m unittest discover -s tests -p test_symbol_depth.py -v`. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
 
 | Check | Status |
 | --- | --- |
@@ -134,7 +134,7 @@ The six static checks in `tests/test_gateway_contract.py` cover syntax, unique r
 | Order check with omitted SL/TP/filling | Verified remotely on XAUUSDm: HTTP 200, valid=true |
 | XAUUSDm 0.01 lot entry, stop update, close; pending create/modify/delete | Verified remotely; no test positions/orders remain |
 | Buy/sell limit, stop and stop-limit order checks | Verified remotely; no execution of stop/stop-limit pending orders |
-| Generic XAUUSD eligibility filter | Eleven local behavioral regressions passed; deployment verification pending |
+| Generic XAUUSD eligibility filter | Eleven resolver/depth behavioral regressions passed; deployment verification pending |
 | Unsupported market depth response | Local regression passed; previous deployment returned 502 twice |
 | `ALLOW_TRADING=false` execution rejection | Deferred during authorized demo testing |
 | Controlled restart with an open position/order | Not tested |
@@ -149,6 +149,8 @@ The omitted-stop failure was reproduced before the final fix: Pydantic retained 
 ```
 
 Send it to `POST /api/orders/check` with the API key. This endpoint validates without placing an order. A broker result with `valid=true` is expected when the account, market and symbol permit the request; broker validation failures remain distinct from HTTP transport errors.
+
+For the complete endpoint, timeframe, MCP and WebSocket retest, see [13 October 2026 validation report](docs/VALIDATION-20261013.md).
 
 ## Security and operational boundaries
 
