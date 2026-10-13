@@ -57,10 +57,33 @@ The smoke test may report failures for endpoints unsupported by the current brok
 
 Bind internal services to loopback. Route public REST requests to `127.0.0.1:8000`. If exposing MCP, route `/mcp` to `127.0.0.1:8001` with an **OAuth-capable gateway if required by the client**. Ensure the proxy supports MCP streamable HTTP, request/response streaming, and correct forwarded host/scheme headers. Configure TLS, authentication, network restrictions, rate limiting, and safe logging. Never expose ports 8000/8001 directly to the Internet.
 
-Example external domain: `https://autonomous.kasirdigital.web.id`. This domain is a deployment target, not a guarantee that DNS, TLS, proxy routing, or the remote MCP integration is currently operational.
+Current demo routing:
+
+| Public hostname | Service URL |
+| --- | --- |
+| `api.kasirdigital.web.id` | `http://127.0.0.1:8000` |
+| `mcp.kasirdigital.web.id` | `http://127.0.0.1:8001` |
+
+For Cloudflare Tunnel, configure the public hostnames to these HTTP upstreams. Forward the full request path; do not restrict the REST hostname to the exact path `/api`. Enable WebSocket forwarding for `/ws/ticks`.
+
+If Security Events confirm Browser Integrity Check is blocking the API client, use a custom Skip rule with only Browser Integrity Check selected. The REST expression is:
+
+```text
+(http.host eq "api.kasirdigital.web.id" and (starts_with(http.request.uri.path, "/api/") or http.request.uri.path eq "/openapi.json" or http.request.uri.path eq "/ws/ticks"))
+```
+
+For MCP, scope the exception to its hostname and exact `/mcp` path. API authentication stays required. Inspect the event's Ray ID before changing unrelated protections.
 
 ## Demo versus live
 
 The project is currently intended for **demo testing**. `ALLOW_TRADING=false` should remain the default even on demo. Set it to `true` only for explicitly authorized execution tests, and restart the REST process. The MCP adapter deliberately does not expose execution tools. Confirm account and server on every test session before enabling trade-changing operations.
 
 Public MCP domains must also be listed in `MCP_ALLOWED_HOSTS`; configure accepted browser origins with `MCP_ALLOWED_ORIGINS`. See [MCP hostname configuration](MCP.md#public-https-hostname-configuration). Restart MCP after `.env` changes.
+
+## Updates and validation
+
+Run `git pull --ff-only origin main` from a Git checkout, then restart the affected process. For ZIP installations, replace project files with the new release while preserving the private `.env`. Do not overwrite existing credentials with `.env.example`.
+
+Environment values are loaded at process startup. Restart REST after changes to `API_KEY`, `ALLOW_TRADING`, `MT5_PATH`, `HOST` or `PORT`; restart MCP after changes to MCP settings. When rotating the REST key, restart both processes because MCP also uses it.
+
+The template remains `ALLOW_TRADING=false`. The current authorized demo session uses `true` for execution tests; the disabled-mode test is deferred, not reported as passed. Refer to [README validation status](../README.md#validation) for completed and pending checks.

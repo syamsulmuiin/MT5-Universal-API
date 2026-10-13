@@ -4,15 +4,11 @@ The optional `mcp_server.py` exposes **read-only** MT5 data through Model Contex
 
 ## Components
 
-```text
-MCP client -> HTTPS gateway -> MCP adapter (:8001)
-                                 | Authorization: Bearer MCP_BEARER_TOKEN
-                                 v
-                              REST (:8000)
-                                 | X-API-Key: API_KEY
-                                 v
-                              MT5 demo terminal
-```
+| Connection | Endpoint | Authentication |
+| --- | --- | --- |
+| Public MCP | `https://mcp.kasirdigital.web.id/mcp` | `Authorization: Bearer <MCP_BEARER_TOKEN>` |
+| MCP local listener | `http://127.0.0.1:8001/mcp` | Same Bearer token |
+| MCP to REST | `http://127.0.0.1:8000/api/*` | `X-API-Key: <API_KEY>` |
 
 ## Available tools
 
@@ -45,7 +41,7 @@ The MCP service binds to `127.0.0.1:8001` by default. Keep it private until an a
 
 **The current adapter is not yet a complete ChatGPT connector.** It supports static Bearer authentication, **not OAuth**. Depending on the ChatGPT plan, workspace, and custom connector capabilities, a remote MCP connector may require OAuth and additional administrative setup. A valid public HTTPS URL alone is insufficient to guarantee access.
 
-Before attempting a connection, deploy an OAuth-capable proxy/authorization service compatible with the target client, verify streamable HTTP and token handling, and connect the endpoint in the ChatGPT connector interface where supported. The ChatGPT user must authorize the connection. No connection has been established by committing this code.
+Before attempting a connection, deploy an OAuth-capable proxy/authorization service compatible with the target client, verify streamable HTTP and token handling, and connect the endpoint in the ChatGPT connector interface where supported. The ChatGPT user must authorize the connection. Authenticated streamable HTTP initialization, tool discovery and selected tool calls were verified against the public MCP endpoint during demo testing. This does not establish a native ChatGPT connector connection or OAuth compatibility.
 
 ## Security checklist
 
@@ -78,3 +74,7 @@ Both settings accept comma-separated values. Host entries contain no scheme or p
 Keep `MCP_HOST=127.0.0.1` when the HTTPS proxy or tunnel runs on the same machine. The public host allowlist is independent of the listener address; binding to `0.0.0.0` does not fix host validation. DNS rebinding protection and Bearer authentication remain enabled.
 
 A `421 Invalid Host header` means the request hostname is missing from `MCP_ALLOWED_HOSTS`. A `403 Invalid Origin header` means the browser origin is missing from `MCP_ALLOWED_ORIGINS`. For Cloudflare Error 1010, inspect Security Events and configure a Browser Integrity Check exception for the MCP hostname and `/mcp` path.
+
+## Verified scope
+
+The public Bearer endpoint passed initialization, tool listing, account/terminal/health reads, symbol resolution, tick/spread/candle reads and empty position/order reads during demo testing on 13 October 2026. Missing or incorrect tokens returned 401. Deal-history access is exposed but was not independently exercised through MCP in this session; REST deal history was verified. See [README validation status](../README.md#validation) for pending checks.

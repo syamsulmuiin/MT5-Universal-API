@@ -2,23 +2,17 @@
 
 **REST API + optional read-only MCP adapter for MetaTrader 5.** Designed for a Windows host running an authenticated MT5 desktop terminal. API clients may run on any platform.
 
-> **Status:** v4.0 REST implementation; MCP adapter is an optional development integration. The repository has no web dashboard. Live broker compatibility, public-domain access, and ChatGPT MCP connectivity are **not yet verified**.
+> **Status:** REST v4.0 with 41 endpoints, one tick WebSocket, and an optional read-only MCP adapter with 10 tools. Public HTTPS access and selected trading operations were verified on an Exness demo account on 13 October 2026. The final float-default fix still requires remote verification after deployment; see [Validation](#validation).
 
 ## Architecture
 
-```text
-API clients --HTTPS reverse proxy--> FastAPI REST (127.0.0.1:8000)
-                                        | X-API-Key
-                                        v
-                              Windows MetaTrader 5 terminal
-                                        |
-                                  broker demo account
+| Service | Public endpoint | Local upstream | Client authentication |
+| --- | --- | --- | --- |
+| REST | `https://api.kasirdigital.web.id` | `http://127.0.0.1:8000` | `X-API-Key` |
+| WebSocket | `wss://api.kasirdigital.web.id/ws/ticks` | REST process | `X-API-Key` handshake header |
+| MCP | `https://mcp.kasirdigital.web.id/mcp` | `http://127.0.0.1:8001/mcp` | Separate Bearer token |
 
-MCP clients --HTTPS/OAuth gateway--> MCP adapter (127.0.0.1:8001)
-                                        | separate MCP Bearer token
-                                        v
-                              local REST API (X-API-Key)
-```
+The MCP adapter calls the local REST gateway, which attaches to the authenticated Windows MT5 terminal. These public addresses describe the current demo deployment; configure your own DNS and proxy when deploying elsewhere.
 
 The REST gateway and MCP adapter run as **separate processes**. MCP tools are **read-only**; the REST API includes trade execution routes guarded by `ALLOW_TRADING`. No browser dashboard is served at `/`.
 
@@ -95,7 +89,7 @@ Invoke-RestMethod 'http://127.0.0.1:8000/api/ohlcv/XAUUSD?timeframe=M5&count=100
 
 **Streaming:** `WS /ws/ticks` requires the `X-API-Key` WebSocket handshake header. This is polling-based streaming, not broker push streaming. Browser JavaScript cannot set arbitrary WebSocket headers.
 
-Check `/docs` for parameter schemas and request/response details. The broker may reject operations due to symbol naming, trading permissions, volume limits, market hours, or filling policies.
+Check `/docs` for parameter schemas and request/response details. Volume validation uses the broker's current `volume_min`, `volume_max` and `volume_step`; invalid sizes receive HTTP 422 before MT5 order calls. Generic symbol resolution tries case-insensitive exact names, then unique prefix matches; ambiguous matches return 409. Arbitrary broker prefixes are not supported. The broker may reject requests due to trading permissions, market hours, stop distances or filling policies.
 
 ## MCP adapter
 
@@ -120,10 +114,36 @@ python -m pip install -r tests/requirements.txt
 python -m pytest -q tests
 python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUSD
 # Optional public-domain check, only after HTTPS proxy is configured:
-python scripts/smoke_test_api.py --base-url https://autonomous.kasirdigital.web.id --symbol XAUUSD
+python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSD
 ```
 
-Static tests check contracts, not actual broker execution. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. Results from a running demo terminal have not yet been independently confirmed.
+Static tests check contracts, not actual broker execution. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. A broker-specific symbol may need adjusting. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
+
+| Check | Status |
+| --- | --- |
+| REST and MCP authentication; terminal/account connectivity | Verified |
+| EURUSD resolution to EURUSDm; tick, spread and M5 candles | Verified |
+| Market entry at 0.01 lot, SL/TP attachment, close and deal history | Verified |
+| SL/TP update and readback from MT5 | Verified |
+| Pending placement, price/SL/TP modification and cancellation | Verified |
+| WebSocket repeated snapshots, reconnect and invalid-key rejection | Verified |
+| Constants, selected symbols and symbol count after route fixes | Verified |
+| Below-minimum, above-maximum and off-step volume rejection | Verified: HTTP 422 |
+| Order check with explicit SL/TP or explicit zero stops | Verified |
+| Order check with omitted SL/TP after float-default fix `755a20e` | Remote verification pending; local model tests passed |
+| `ALLOW_TRADING=false` execution rejection | Deferred during authorized demo testing |
+| Controlled restart with an open position/order | Not tested |
+| Native ChatGPT connector/OAuth integration and other brokers | Not tested |
+
+SL/TP attachment and modification were verified; execution caused by a stop being hit was not tested. Test positions were closed and pending orders cancelled. The last remote readback showed no open positions or pending orders.
+
+The omitted-stop failure was reproduced before the final fix: Pydantic retained integer defaults `0`, while explicitly supplied values became floats. Stop-price defaults now use `0.0`. Deploy this fix and restart REST before repeating the minimal request:
+
+```json
+{"symbol": "EURUSDm", "side": "buy", "volume": 0.01}
+```
+
+Send it to `POST /api/orders/check` with the API key. This endpoint validates without placing an order. A broker result with `valid=true` is expected when the account, market and symbol permit the request; broker validation failures remain distinct from HTTP transport errors.
 
 ## Security and operational boundaries
 
@@ -135,7 +155,7 @@ Static tests check contracts, not actual broker execution. The smoke test uses *
 
 ## Limitations
 
-The official MT5 Python package requires a running Windows MT5 terminal; this gateway is **not** a direct broker API. MT5 GUI parity is not guaranteed (e.g., native charts, economic calendar, and login switching). Market depth and history depend on broker/terminal availability. Trading calls may fail due to broker-specific constraints. OAuth integration, remote MCP compatibility, and real-host end-to-end validation remain outstanding.
+The official MT5 Python package requires a running Windows MT5 terminal; this gateway is **not** a direct broker API. MT5 GUI parity is not guaranteed (e.g., native charts, economic calendar, and login switching). Market depth and history depend on broker/terminal availability. Trading calls may fail due to broker-specific constraints. The tested demo flows do not establish full endpoint coverage, compatibility with other brokers, or native ChatGPT connector/OAuth support.
 
 ## Repository layout
 

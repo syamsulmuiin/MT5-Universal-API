@@ -1,7 +1,7 @@
 """Read-only live smoke tests for the MT5 demo gateway.
 
 Usage:
-  python scripts/smoke_test_api.py --base-url https://autonomous.kasirdigital.web.id
+  python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id
   python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUSD
 """
 import argparse
