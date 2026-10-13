@@ -7,6 +7,7 @@ Copy `.env.example` to `.env` on the **Windows MT5 host**. Do not check `.env` i
 | Setting | Used by | Meaning | Default |
 | --- | --- | --- | --- |
 | `MT5_PATH` | REST | Absolute Windows path to terminal64.exe | `C:/Program Files/MetaTrader 5/terminal64.exe` |
+| `SYMBOL_TICK_MAX_AGE_SECONDS` | REST | Positive maximum quote age for generic symbol selection | `300` |
 | `API_KEY` | REST and MCP proxy | REST `X-API-Key` credential | Auto-provisioned if absent/placeholder |
 | `ALLOW_TRADING` | REST | Gate trade-changing REST endpoints | `false` |
 | `HOST` | REST | Listener interface | `127.0.0.1` |
@@ -87,3 +88,10 @@ Run `git pull --ff-only origin main` from a Git checkout, then restart the affec
 Environment values are loaded at process startup. Restart REST after changes to `API_KEY`, `ALLOW_TRADING`, `MT5_PATH`, `HOST` or `PORT`; restart MCP after changes to MCP settings. When rotating the REST key, restart both processes because MCP also uses it.
 
 The template remains `ALLOW_TRADING=false`. The current authorized demo session uses `true` for execution tests; the disabled-mode test is deferred, not reported as passed. Refer to [README validation status](../README.md#validation) for completed and pending checks.
+
+
+## Symbol selection and optional depth
+
+Generic names filter out custom, disabled and close-only instruments, missing/invalid prices and stale ticks. Exact names remain available for historical queries. Multiple eligible instruments still return 409; the gateway does not guess between them. A matching candidate may be selected in Market Watch to obtain its quote. Restart REST after changing `SYMBOL_TICK_MAX_AGE_SECONDS`; MCP inherits resolver behavior through REST.
+
+Market depth is optional. A broker specification of `ticks_bookdepth=0` returns HTTP 200 with `available=false`, `reason=broker_depth_not_supported` and an empty `levels` list. Supported empty books report `book_empty`; actual subscription/read failures retain HTTP 502. No synthetic depth is created from bid/ask.

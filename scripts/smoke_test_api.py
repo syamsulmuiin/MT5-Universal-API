@@ -45,6 +45,7 @@ def main():
         "/api/symbols/resolve?symbol=" + symbol,
         "/api/tick/" + symbol,
         "/api/spread/" + symbol,
+        "/api/market-depth/" + symbol,
         "/api/ohlcv/" + symbol + "?timeframe=M5&count=5",
         "/api/positions",
         "/api/positions/summary",
@@ -60,6 +61,9 @@ def main():
                 summary = {"type": type(data).__name__}
                 if isinstance(data, dict):
                     summary["fields"] = list(data)[:12]
+                    if "available" in data:
+                        summary["available"] = data["available"]
+                        summary["reason"] = data.get("reason")
                 if isinstance(data, list):
                     summary["count"] = len(data)
                 results.append({"endpoint": path, "status": response.status, "ok": True, "summary": summary})
@@ -70,6 +74,8 @@ def main():
     for item in results:
         status = "PASS" if item["ok"] else "FAIL"
         print(f"{status:4} {str(item['status']):>4} {item['endpoint']}")
+        if item["ok"] and "available" in item["summary"]:
+            print("     available=" + str(item["summary"]["available"]) + " reason=" + str(item["summary"].get("reason")))
         if not item["ok"]:
             print("     " + item.get("error", "Unknown error"))
     print(f"Passed: {sum(x['ok'] for x in results)}/{len(results)}")
@@ -79,3 +85,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

@@ -78,3 +78,8 @@ A `421 Invalid Host header` means the request hostname is missing from `MCP_ALLO
 ## Verified scope
 
 The public Bearer endpoint passed initialization, tool listing, account/terminal/health reads, symbol resolution, tick/spread/candle reads and empty position/order reads during demo testing on 13 October 2026. Missing or incorrect tokens returned 401. Deal-history access is exposed but was not independently exercised through MCP in this session; REST deal history was verified. See [README validation status](../README.md#validation) for pending checks.
+
+
+## Resolver eligibility update
+
+`resolve_symbol` uses the REST resolver: generic prefix candidates must be non-custom, permit new positions and have fresh valid quotes. An exact broker name preserves access to historical data. HTTP 409 means no eligible candidate or several eligible candidates; the MCP adapter reports it as a tool error. Deploy and restart REST to apply this behavior; the ten MCP tools are unchanged. Use the exact `/mcp` public path. In the 13 October 2026 test, `/` and `/mcp/` were blocked by Cloudflare 1010 while `/mcp` succeeded.

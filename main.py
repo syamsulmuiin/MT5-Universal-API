@@ -12,6 +12,9 @@ import MetaTrader5 as mt5
 provision()
 load_dotenv(dotenv_path=ENV_FILE, override=True)
 LOCK = threading.RLock()
+SYMBOL_TICK_MAX_AGE_SECONDS = int(os.getenv('SYMBOL_TICK_MAX_AGE_SECONDS', '300'))
+if SYMBOL_TICK_MAX_AGE_SECONDS <= 0:
+    raise ValueError('SYMBOL_TICK_MAX_AGE_SECONDS must be positive')
 logger = logging.getLogger("mt5_gateway")
 API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 TIMEFRAMES = {name: getattr(mt5, 'TIMEFRAME_'+name) for name in ('M1','M2','M3','M4','M5','M6','M10','M12','M15','M20','M30','H1','H2','H3','H4','H6','H8','H12','D1','W1','MN1') if hasattr(mt5,'TIMEFRAME_'+name)}
@@ -43,9 +46,33 @@ def resolve(symbol: str):
     requested = symbol.upper()
     exact = next((x.name for x in names if x.name.upper()==requested), None)
     if exact: return exact
-    matches = [x.name for x in names if x.name.upper().startswith(requested)]
+    candidates = [x for x in names if x.name.upper().startswith(requested)]
+    if not candidates: fail(f'Symbol {symbol} not found',404)
+    matches = []
+    now = datetime.now(timezone.utc).timestamp()
+    for info in candidates:
+        # Exact names remain available for historical/read-only queries.
+        # Automatic generic selection must not choose custom/replay symbols,
+        # disabled/close-only instruments, or absent/stale quotes.
+        if info.custom or info.trade_mode not in (
+            mt5.SYMBOL_TRADE_MODE_LONGONLY, mt5.SYMBOL_TRADE_MODE_SHORTONLY,
+            mt5.SYMBOL_TRADE_MODE_FULL,
+        ):
+            continue
+        if not info.visible and not mt5.symbol_select(info.name, True):
+            continue
+        tick = mt5.symbol_info_tick(info.name)
+        if tick is None:
+            continue
+        if not all(math.isfinite(v) and v > 0 for v in (tick.bid, tick.ask, tick.time)):
+            continue
+        if tick.ask < tick.bid or not 0 <= now - tick.time <= SYMBOL_TICK_MAX_AGE_SECONDS:
+            continue
+        matches.append(info.name)
     if len(matches)==1: return matches[0]
-    if not matches: fail(f'Symbol {symbol} not found',404)
+    if not matches:
+        fail({'message':'No eligible broker symbol with a fresh valid quote; supply exact symbol for historical data',
+              'matches':[x.name for x in candidates][:30]},409)
     fail({'message':'Ambiguous symbol; supply exact broker symbol','matches':matches[:30]},409)
 
 def ensure_symbol(symbol):
@@ -410,11 +437,16 @@ def ticks_range(symbol: str, start: datetime, end: datetime,
 def market_depth(symbol: str):
     with LOCK:
         name=ensure_symbol(symbol)
+        info = mt5.symbol_info(name)
+        if info is None: fail('Symbol info unavailable',502)
+        if info.ticks_bookdepth == 0:
+            return {'symbol':name,'available':False,'reason':'broker_depth_not_supported','levels':[]}
         if not mt5.market_book_add(name): fail(f'Market depth unavailable: {mt5.last_error()}',502)
         try:
             book=mt5.market_book_get(name)
             if book is None: fail(f'Market depth unavailable: {mt5.last_error()}',502)
-            return {'symbol':name,'levels':convert(book)}
+            return {'symbol':name,'available':bool(book),
+                    'reason':None if book else 'book_empty','levels':convert(book)}
         finally:
             mt5.market_book_release(name)
 
@@ -574,3 +606,4 @@ def market_watch(limit: int=Query(100,ge=1,le=500)):
 
 # Register authenticated API routes after all endpoints have been declared.
 app.include_router(api_router)
+
