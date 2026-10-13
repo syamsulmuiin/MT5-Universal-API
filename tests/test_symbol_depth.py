@@ -67,6 +67,18 @@ class SymbolDepthTests(unittest.TestCase):
             self.env['resolve']('XAUUSD')
         self.assertEqual(caught.exception.detail['matches'], ['XAUUSDm', 'XAUUSDx'])
 
+    def test_small_broker_clock_lead_is_accepted(self):
+        self.mt5.symbols_get.return_value = [self.symbol('XAUUSDm')]
+        self.mt5.symbol_info_tick.return_value = SimpleNamespace(bid=100, ask=101, time=self.now+1)
+        self.assertEqual(self.env['resolve']('XAUUSD'), 'XAUUSDm')
+
+    def test_large_future_timestamp_is_rejected(self):
+        self.mt5.symbols_get.return_value = [self.symbol('XAUUSDm')]
+        self.mt5.symbol_info_tick.return_value = SimpleNamespace(bid=100, ask=101, time=self.now+60)
+        with self.assertRaises(GatewayError) as caught:
+            self.env['resolve']('XAUUSD')
+        self.assertEqual(caught.exception.status, 409)
+
     def test_exact_name_preserves_historical_access(self):
         symbol = self.symbol('XAUUSDreplay'); symbol.custom = True
         self.mt5.symbols_get.return_value = [symbol]

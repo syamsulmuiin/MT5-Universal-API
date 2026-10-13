@@ -92,6 +92,6 @@ The template remains `ALLOW_TRADING=false`. The current authorized demo session 
 
 ## Symbol selection and optional depth
 
-Generic names filter out custom, disabled and close-only instruments, missing/invalid prices and stale ticks. Exact names remain available for historical queries. Multiple eligible instruments still return 409; the gateway does not guess between them. A matching candidate may be selected in Market Watch to obtain its quote. Restart REST after changing `SYMBOL_TICK_MAX_AGE_SECONDS`; MCP inherits resolver behavior through REST.
+Generic names filter out custom, disabled and close-only instruments, missing/invalid prices and stale ticks. Tick age is measured after reading each quote; a broker timestamp may lead the host clock by up to five seconds. Larger future timestamps are rejected. Exact names remain available for historical queries. Multiple eligible instruments still return 409; the gateway does not guess between them. A matching candidate may be selected in Market Watch to obtain its quote. Restart REST after changing `SYMBOL_TICK_MAX_AGE_SECONDS`; MCP inherits resolver behavior through REST.
 
 Market depth is optional. A broker specification of `ticks_bookdepth=0` returns HTTP 200 with `available=false`, `reason=broker_depth_not_supported` and an empty `levels` list. Supported empty books report `book_empty`; actual subscription/read failures retain HTTP 502. No synthetic depth is created from bid/ask.

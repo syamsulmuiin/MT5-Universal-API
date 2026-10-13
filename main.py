@@ -49,7 +49,6 @@ def resolve(symbol: str):
     candidates = [x for x in names if x.name.upper().startswith(requested)]
     if not candidates: fail(f'Symbol {symbol} not found',404)
     matches = []
-    now = datetime.now(timezone.utc).timestamp()
     for info in candidates:
         # Exact names remain available for historical/read-only queries.
         # Automatic generic selection must not choose custom/replay symbols,
@@ -66,7 +65,10 @@ def resolve(symbol: str):
             continue
         if not all(math.isfinite(v) and v > 0 for v in (tick.bid, tick.ask, tick.time)):
             continue
-        if tick.ask < tick.bid or not 0 <= now - tick.time <= SYMBOL_TICK_MAX_AGE_SECONDS:
+        # Compare after reading the tick. Broker tick timestamps can also lead
+        # the host clock slightly; tolerate at most five seconds of skew.
+        age = datetime.now(timezone.utc).timestamp() - tick.time
+        if tick.ask < tick.bid or not -5 <= age <= SYMBOL_TICK_MAX_AGE_SECONDS:
             continue
         matches.append(info.name)
     if len(matches)==1: return matches[0]
