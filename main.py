@@ -196,8 +196,8 @@ class Trade(BaseModel):
     symbol: str
     side: Literal['buy','sell']
     volume: float=Field(gt=0)
-    sl: float=Field(default=0,ge=0)
-    tp: float=Field(default=0,ge=0)
+    sl: float=Field(default=0.0,ge=0)
+    tp: float=Field(default=0.0,ge=0)
     deviation: int=Field(default=20,ge=0)
     magic: int=0
     comment: str='MT5 API'
@@ -217,9 +217,9 @@ class ModifyStops(BaseModel):
 class ModifyPending(BaseModel):
     ticket: int
     price: float=Field(gt=0)
-    sl: float=Field(default=0,ge=0)
-    tp: float=Field(default=0,ge=0)
-    stoplimit: float=Field(default=0,ge=0)
+    sl: float=Field(default=0.0,ge=0)
+    tp: float=Field(default=0.0,ge=0)
+    stoplimit: float=Field(default=0.0,ge=0)
 
 class Close(BaseModel):
     ticket: int
@@ -319,8 +319,8 @@ class CheckOrder(BaseModel):
     kind: Literal['market','limit','stop','stop_limit'] = 'market'
     price: float | None = Field(default=None,gt=0)
     stoplimit: float | None = Field(default=None,gt=0)
-    sl: float = Field(default=0,ge=0)
-    tp: float = Field(default=0,ge=0)
+    sl: float = Field(default=0.0,ge=0)
+    tp: float = Field(default=0.0,ge=0)
     deviation: int = Field(default=20,ge=0)
     filling: Literal['FOK','IOC','RETURN'] | None = None
 
