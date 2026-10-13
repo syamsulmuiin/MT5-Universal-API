@@ -54,7 +54,10 @@ def main():
                 body = events[-1]
             result = json.loads(body)
             if "error" in result or result.get("result", {}).get("isError"):
-                raise ValueError("MCP returned a tool/protocol error")
+                error = result.get("error")
+                if error:
+                    raise ValueError("MCP protocol error: " + str(error.get("code", "unknown")) + " " + str(error.get("message", "unknown"))[:180])
+                raise ValueError("MCP tool error during " + method + ": " + str(params.get("name", "unknown")) + " (check REST endpoint and symbol)")
             return result.get("result", {})
 
     try:
@@ -69,8 +72,12 @@ def main():
         print("PASS tools/list: " + str(len(names)) + " tools")
         call("tools/call", {"name": "get_health", "arguments": {}}, 3)
         print("PASS tools/call get_health")
-        call("tools/call", {"name": "resolve_symbol", "arguments": {"symbol": args.symbol}}, 4)
-        print("PASS tools/call resolve_symbol")
+        try:
+            call("tools/call", {"name": "resolve_symbol", "arguments": {"symbol": args.symbol}}, 4)
+            print("PASS tools/call resolve_symbol")
+        except ValueError as exc:
+            print("FAIL tools/call resolve_symbol: " + str(exc))
+            return 1
         print("No trading operations were requested; no credentials or account details printed.")
         return 0
     except HTTPError as exc:
