@@ -65,7 +65,7 @@ Paths below use the `/api` prefix. Refer to `/docs` for request fields, limits a
 | History | GET `/history/orders`, `/history/deals`, `/history/orders-by-position/{position_id}`, `/history/deals-by-position/{position_id}`, `/history/order/{ticket}`, `/history/deal/{ticket}`, `/history/summary` |
 | Calculations | POST `/calculate/margin`, `/calculate/profit` |
 
-### NeuralMT5 integration contract
+### Integration capabilities
 
 Authenticated `GET /api/integration/capabilities` returns:
 
@@ -75,7 +75,7 @@ Authenticated `GET /api/integration/capabilities` returns:
 
 Protocol 1 supports optional `price` on market entry and position close. An omitted price retains the current-tick behavior. `POST /api/orders/check` accepts an optional `position` ticket for a close precheck: the gateway verifies that the position exists, matches the resolved instrument, uses the opposite side and has sufficient volume. This precheck never places an order.
 
-Capabilities describe the implemented protocol, not trading permission or readiness. `ALLOW_TRADING` continues to guard mutations. The NeuralMT5 client refuses remote execution when the endpoint is missing or its required fields are absent. Update and restart REST before verifying this endpoint; MCP remains read-only.
+Capabilities describe the implemented protocol, not trading permission or readiness. `ALLOW_TRADING` continues to guard mutations. This is a default gateway endpoint available to every authenticated REST client, including trading bots, dashboards and external applications. It is not restricted to NeuralMT5. Clients can check the protocol before relying on its execution fields; NeuralMT5 is one such consumer. This response describes the remote execution contract, not the full endpoint inventory. Update and restart REST before verifying this endpoint; MCP remains read-only.
 
 ### Generic instruments
 
@@ -123,8 +123,9 @@ Use the public HTTPS addresses for deployment checks. Both smoke scripts perform
 | Margin/profit calculations and lot-size boundaries | Verified remotely |
 | Order check with omitted SL/TP/filling | Verified remotely |
 | Unsupported market depth response | Verified remotely |
-| Current local tests | 40 checks passed, including the NeuralMT5 HTTP contract and existing regressions |
-| New integration endpoint and protocol 1 price/close-check support | Verified locally; public deployment verification pending |
+| Current local tests | 40 checks passed, including the remote execution HTTP contract and existing regressions |
+| Integration capabilities endpoint | Verified publicly after restart: HTTP 200, protocol 1 and both feature flags |
+| Requested price and position-aware close precheck | Verified locally with an MT5 test double; broker execution of these new fields remains pending |
 | Generic pair routing, history-date and WebSocket corrections | Verified after restart using generic XAUUSD; simulated clock-skew boundaries remain local tests |
 | Public Swagger/Redoc pages | Automated access returned Cloudflare 403/1010; REST route results are unaffected |
 
