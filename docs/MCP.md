@@ -1,89 +1,78 @@
-# MCP integration (development)
+# MCP integration
 
-The optional `mcp_server.py` exposes **read-only** MT5 data through Model Context Protocol (MCP). It is a separate process that calls the existing REST gateway. It does not import or initialize the MT5 terminal directly.
+`mcp_server.py` provides read-only MT5 access through Model Context Protocol. It runs separately from the REST gateway and calls its API; it does not initialize the MT5 terminal itself.
 
-## Components
+## Connections
 
-| Connection | Endpoint | Authentication |
+| Connection | Address | Authentication |
 | --- | --- | --- |
-| Public MCP | `https://mcp.kasirdigital.web.id/mcp` | `Authorization: Bearer <MCP_BEARER_TOKEN>` |
-| MCP local listener | `http://127.0.0.1:8001/mcp` | Same Bearer token |
+| Local MCP | `http://127.0.0.1:8001/mcp` | `Authorization: Bearer <MCP_BEARER_TOKEN>` |
+| Demo public MCP | `https://mcp.kasirdigital.web.id/mcp` | Same Bearer token |
 | MCP to REST | `http://127.0.0.1:8000/api/*` | `X-API-Key: <API_KEY>` |
 
-## Available tools
+The server uses stateless streamable HTTP with JSON responses. `Terminating session: None` is expected when a stateless request finishes; it does not indicate a terminal disconnection.
 
-| Tool | REST endpoint |
+## Tools
+
+| Tool | REST operation |
 | --- | --- |
-| `get_health` | `GET /api/health` |
-| `get_account` | `GET /api/account` |
-| `get_terminal` | `GET /api/terminal` |
-| `resolve_symbol` | `GET /api/symbols/resolve` |
-| `get_tick` | `GET /api/tick/{symbol}` |
-| `get_spread` | `GET /api/spread/{symbol}` |
-| `get_ohlcv` | `GET /api/ohlcv/{symbol}` |
-| `get_positions` | `GET /api/positions` |
-| `get_orders` | `GET /api/orders` |
-| `get_deal_history` | `GET /api/history/deals` |
+| `get_health` | GET `/api/health` |
+| `get_account` | GET `/api/account` |
+| `get_terminal` | GET `/api/terminal` |
+| `resolve_symbol` | GET `/api/symbols/resolve` |
+| `get_tick` | GET `/api/tick/{symbol}` |
+| `get_spread` | GET `/api/spread/{symbol}` |
+| `get_ohlcv` | GET `/api/ohlcv/{symbol}` |
+| `get_positions` | GET `/api/positions` |
+| `get_orders` | GET `/api/orders` |
+| `get_deal_history` | GET `/api/history/deals` |
 
-The adapter does not expose open/close order, modify SL/TP, or cancel-order tools. `get_ohlcv` limits `count` to 1–1000. Date ranges for deal history use timezone-aware ISO 8601 strings.
+Use generic instruments such as `XAUUSD`; the gateway resolves broker symbols internally. OHLCV `count` is limited to 1–1000. Deal-history timestamps require a timezone and `start < end`. REST validation failures appear as MCP tool errors with `isError=true`, even when the HTTP response carrying the MCP result is 200.
 
-## Setup
+MCP exposes no order-entry, stop-modification, close or cancellation tools. An unknown tool returns an error; negative tests may produce a corresponding server log entry.
 
-1. Install dependencies: `python -m pip install -r requirements.txt`.
-2. Copy `.env.example` to `.env` if necessary and ensure the REST `API_KEY` is generated.
-3. The MCP process automatically generates a separate token in `.env` when missing or still a placeholder. Existing custom tokens are preserved. To rotate only MCP, run `python generate_api_key.py --rotate-mcp`.
-4. Start `python run.py` and `python mcp_server.py` in separate Windows terminals.
-5. Test a trusted MCP client against the local streamable HTTP endpoint `http://127.0.0.1:8001/mcp`, sending `Authorization: Bearer <MCP_BEARER_TOKEN>`.
+## Setup and verification
 
-The MCP service binds to `127.0.0.1:8001` by default. Keep it private until an authenticated HTTPS proxy is ready.
+Install the project dependencies and configure `.env` as described in [Configuration and deployment](CONFIGURATION.md). Start REST, then start MCP in a separate terminal:
 
-## ChatGPT connection requirements
+```powershell
+python mcp_server.py
+```
 
-**The current adapter is not yet a complete ChatGPT connector.** It supports static Bearer authentication, **not OAuth**. Depending on the ChatGPT plan, workspace, and custom connector capabilities, a remote MCP connector may require OAuth and additional administrative setup. A valid public HTTPS URL alone is insufficient to guarantee access.
+Startup provisions a missing or placeholder MCP token. Existing custom tokens are preserved; tokens shorter than 32 characters are refused. Rotate independently with `python generate_api_key.py --rotate-mcp`, update clients and restart MCP.
 
-Before attempting a connection, deploy an OAuth-capable proxy/authorization service compatible with the target client, verify streamable HTTP and token handling, and connect the endpoint in the ChatGPT connector interface where supported. The ChatGPT user must authorize the connection. Authenticated streamable HTTP initialization, tool discovery and selected tool calls were verified against the public MCP endpoint during demo testing. This does not establish a native ChatGPT connector connection or OAuth compatibility.
+Test initialization, tool discovery and read-only calls:
 
-## Security checklist
+```powershell
+python scripts/smoke_test_mcp.py --url http://127.0.0.1:8001/mcp --symbol XAUUSD --timeout 25
+```
 
-- Use different secrets for REST and MCP; do not put either in the URL or repository.
-- Keep both listeners on loopback behind TLS, access controls, and rate limiting.
-- Do not expose order execution over MCP without a separate, explicitly approved design.
-- Confirm the attached MT5 account is **demo** before running any trade-changing REST tests.
-- Never log credentials or return sensitive authentication headers to clients.
-- Revoke/rotate secrets when testing access is no longer required.
+Use `https://mcp.kasirdigital.web.id/mcp` for the public deployment. The client must support static Bearer authentication. This adapter does not implement OAuth; a successful MCP protocol test does not establish compatibility with a native ChatGPT connector or any other client that requires a different authorization flow.
 
-## Troubleshooting
+## Host and origin configuration
 
-- `401` from MCP: check the MCP Bearer token and proxy forwarding of `Authorization`.
-- MCP starts but tools return `401`: check `API_KEY` in the local REST gateway environment.
-- `502`/unreachable: check REST process and `MT5_API_BASE_URL`.
-- MCP tools are unavailable in ChatGPT: verify connector support and OAuth requirements, not just network reachability.
-- Missing symbol or no market data: inspect broker symbol resolution, market hours, and terminal connection.
-
-## Public HTTPS hostname configuration
-
-Set the public hostname and accepted browser origin in your private `.env`; changing domains does not require editing Python:
+For the demo public hostname:
 
 ```dotenv
 MCP_ALLOWED_HOSTS=mcp.kasirdigital.web.id,mcp.kasirdigital.web.id:443,127.0.0.1,127.0.0.1:*,localhost,localhost:*
 MCP_ALLOWED_ORIGINS=https://mcp.kasirdigital.web.id
 ```
 
-Both settings accept comma-separated values. Host entries contain no scheme or path. List a bare hostname and any explicit port used by your proxy. Origin entries include the scheme and optional port, without a path. Empty settings fall back to local-only access. Restart the MCP process after changing them.
+Host values contain no scheme or path. Origins contain a scheme and host, with an optional port and no path. Both settings accept comma-separated values; empty values retain local-only defaults. Restart MCP after changing them.
 
-Keep `MCP_HOST=127.0.0.1` when the HTTPS proxy or tunnel runs on the same machine. The public host allowlist is independent of the listener address; binding to `0.0.0.0` does not fix host validation. DNS rebinding protection and Bearer authentication remain enabled.
+Keep `MCP_HOST=127.0.0.1` when the proxy is local. The Host allowlist is independent of the listener address. DNS rebinding protection and Bearer authentication remain enabled.
 
-A `421 Invalid Host header` means the request hostname is missing from `MCP_ALLOWED_HOSTS`. A `403 Invalid Origin header` means the browser origin is missing from `MCP_ALLOWED_ORIGINS`. For Cloudflare Error 1010, inspect Security Events and configure a Browser Integrity Check exception for the MCP hostname and `/mcp` path.
+## Troubleshooting
 
-## Verified scope
+| Symptom | Action |
+| --- | --- |
+| HTTP 401 | Check the MCP token and proxy forwarding of `Authorization` |
+| Tool reports REST HTTP 401 | Check the REST API key loaded by both processes |
+| Tool reports unreachable/HTTP 502 | Check REST, `MT5_API_BASE_URL` and terminal connectivity |
+| HTTP 421 Invalid Host | Add the actual proxy hostname/port to `MCP_ALLOWED_HOSTS` |
+| HTTP 403 Invalid Origin | Add the intended browser origin to `MCP_ALLOWED_ORIGINS` |
+| Cloudflare 1010 | Inspect Security Events; use the exact `/mcp` path and a scoped exception if required |
+| Generic symbol tool error | Verify the deployed resolver, pair identity, trading mode and current quotes |
+| Date-range tool error | Supply timezone-aware timestamps in ascending order |
 
-The public Bearer endpoint passed initialization, tool listing, account/terminal/health reads, symbol resolution, tick/spread/candle reads and empty position/order reads during demo testing on 13 October 2026. Missing or incorrect tokens returned 401. Deal-history access is exposed but was not independently exercised through MCP in this session; REST deal history was verified. See [README validation status](../README.md#validation) for pending checks.
-
-
-## Resolver eligibility update
-
-`resolve_symbol` uses the REST resolver: generic pair candidates must match broker base/profit currency metadata, be non-custom, permit new positions and have fresh valid quotes. Clients keep `XAUUSD`; the adapter uses the gateway’s internal broker mapping. A USD/USD 24/7 instrument is not a matching XAU/USD pair. An exact broker name preserves access to historical data. HTTP 409 means no eligible candidate or several eligible candidates; the MCP adapter reports it as a tool error. Deploy and restart REST to apply this behavior; the ten MCP tools are unchanged. Use the exact `/mcp` public path. In the 13 October 2026 test, `/` and `/mcp/` were blocked by Cloudflare 1010 while `/mcp` succeeded.
-
-## Date validation
-
-Deal-history timestamps require explicit timezone information and `start < end`. The REST gateway rejects reversed or equal ranges with HTTP 422 before invoking MT5; MCP reports this as `isError=true`. This correction requires a REST process restart after updating the project.
+Public initialization, discovery, all ten tool types, protocol/list operations and token rejection were exercised on 13 October 2026. Current validation status and deployment checks are maintained in [README validation](../README.md#validation).

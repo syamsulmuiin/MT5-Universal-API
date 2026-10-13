@@ -1,24 +1,22 @@
 # MT5 Universal API Gateway
 
-**REST API + optional read-only MCP adapter for MetaTrader 5.** Designed for a Windows host running an authenticated MT5 desktop terminal. API clients may run on any platform.
+REST API and an optional read-only MCP service for a Windows MetaTrader 5 terminal. Clients can run on any platform and use generic instruments such as `XAUUSD` and `EURUSD`; the gateway resolves broker symbols internally.
 
-> **Status:** REST v4.0 with 41 endpoints, one tick WebSocket, and an optional read-only MCP adapter with 10 tools. Public HTTPS access and selected trading operations were verified on an Exness demo account on 13 October 2026. The omitted-stop order check was remotely verified. Resolver eligibility and optional market-depth handling have new local regression coverage and require deployment verification; see [Validation](#validation).
+The gateway provides **41 REST operations**, a tick WebSocket and **10 MCP tools**. It uses the account already logged in to the terminal. REST execution is controlled by `ALLOW_TRADING`; MCP exposes data access only.
 
 ## Architecture
 
-| Service | Public endpoint | Local upstream | Client authentication |
+| Service | Local address | Demo public address | Authentication |
 | --- | --- | --- | --- |
-| REST | `https://api.kasirdigital.web.id` | `http://127.0.0.1:8000` | `X-API-Key` |
-| WebSocket | `wss://api.kasirdigital.web.id/ws/ticks` | REST process | `X-API-Key` handshake header |
-| MCP | `https://mcp.kasirdigital.web.id/mcp` | `http://127.0.0.1:8001/mcp` | Separate Bearer token |
+| REST | `http://127.0.0.1:8000` | `https://api.kasirdigital.web.id` | `X-API-Key` |
+| WebSocket | `/ws/ticks` on REST | `wss://api.kasirdigital.web.id/ws/ticks` | `X-API-Key` handshake header |
+| MCP | `http://127.0.0.1:8001/mcp` | `https://mcp.kasirdigital.web.id/mcp` | Separate Bearer token |
 
-The MCP adapter calls the local REST gateway, which attaches to the authenticated Windows MT5 terminal. These public addresses describe the current demo deployment; configure your own DNS and proxy when deploying elsewhere.
+REST owns the MT5 connection. MCP runs separately and calls REST using the local API key. Public addresses describe the demo deployment; configure DNS and an HTTPS reverse proxy for your environment.
 
-The REST gateway and MCP adapter run as **separate processes**. MCP tools are **read-only**; the REST API includes trade execution routes guarded by `ALLOW_TRADING`. No browser dashboard is served at `/`.
+## Installation
 
-## Quick start — Windows PowerShell
-
-Prerequisites: Python compatible with the official `MetaTrader5` package, Windows, installed MT5 terminal, and a **logged-in demo account**. Use one Uvicorn worker per MT5 terminal.
+Requirements: Windows, a Python version supported by the installed MetaTrader5 package, and an installed MT5 terminal logged in to the intended account. Run one REST process with one Uvicorn worker per terminal.
 
 ```powershell
 git clone https://github.com/syamsulmuiin/MT5-Universal-API.git
@@ -31,154 +29,111 @@ notepad .env
 python run.py
 ```
 
-Default MT5 terminal: `C:/Program Files/MetaTrader 5/terminal64.exe`. Change `MT5_PATH` only when needed. The gateway uses the **account currently logged in to that terminal**; it does not require or read broker credentials from `.env`. If startup fails, check terminal path, active login, and Python/MT5 compatibility.
-
-On startup, `generate_api_key.py` replaces the placeholder `API_KEY` in `.env` with a random 256-bit key; it preserves an existing valid key. **Never commit `.env`.** To rotate REST credentials deliberately:
+Start MCP in a second terminal when needed:
 
 ```powershell
-python generate_api_key.py --rotate
-# Rotate MCP independently: python generate_api_key.py --rotate-mcp
-# Restart affected services and update clients.
+.\.venv\Scripts\Activate.ps1
+python mcp_server.py
 ```
 
-## Configuration
+Missing or placeholder credentials are generated automatically in `.env`. Existing custom credentials are preserved. Keep `.env` private. Configuration and update procedures are documented in [Configuration and deployment](docs/CONFIGURATION.md); MCP client setup is documented in [MCP integration](docs/MCP.md).
 
-See [Environment configuration](docs/CONFIGURATION.md) for a complete variable reference, demo safety, and reverse-proxy considerations. The authoritative template is [`.env.example`](.env.example).
+## REST usage
 
-| Variable | Purpose | Default/example |
-| --- | --- | --- |
-| `MT5_PATH` | Installed MT5 terminal executable | `C:/Program Files/MetaTrader 5/terminal64.exe` |
-| `SYMBOL_TICK_MAX_AGE_SECONDS` | Maximum tick age for automatic generic resolution | `300` |
-| `API_KEY` | Secret for REST `X-API-Key` header | Generated automatically |
-| `ALLOW_TRADING` | Enable trade-changing REST operations | `false` |
-| `HOST`, `PORT` | REST listener | `127.0.0.1`, `8000` |
-| `MCP_BEARER_TOKEN` | Separate MCP authorization token | Auto-generated if missing/placeholder |
-| `MCP_HOST`, `MCP_PORT` | MCP listener | `127.0.0.1`, `8001` |
-| `MCP_ALLOWED_HOSTS` | Accepted public/local Host headers, comma-separated | Local-only when empty |
-| `MCP_ALLOWED_ORIGINS` | Accepted browser origins, comma-separated | Local-only when empty |
-| `MT5_API_BASE_URL` | REST URL used by MCP adapter | `http://127.0.0.1:8000` |
-
-## REST API
-
-- Interactive API specification: `http://127.0.0.1:8000/docs`
-- OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
-- Root `/`: no dashboard
-- Authenticated health: `GET /api/health`
-- Header on all `/api/*` endpoints: `X-API-Key: <your secret>`
-
-Examples (PowerShell):
+Interactive schemas are available at `/docs`; the machine-readable specification is `/openapi.json`. There is no dashboard at `/`.
 
 ```powershell
 $key = ((Get-Content .env | Where-Object { $_ -match '^API_KEY=' }) -replace '^API_KEY=', '').Trim()
 $headers = @{ 'X-API-Key' = $key }
 Invoke-RestMethod 'http://127.0.0.1:8000/api/health' -Headers $headers
-Invoke-RestMethod 'http://127.0.0.1:8000/api/account' -Headers $headers
+Invoke-RestMethod 'http://127.0.0.1:8000/api/symbols/resolve?symbol=XAUUSD' -Headers $headers
 Invoke-RestMethod 'http://127.0.0.1:8000/api/ohlcv/XAUUSD?timeframe=M5&count=100' -Headers $headers
 ```
 
-### Endpoint inventory (from `main.py`)
+### Endpoint inventory
 
-**Account and status:** `GET /api/health`, `/api/terminal`, `/api/account`, `/api/account/summary`, `/api/trading/status`, `/api/constants`.
+Paths below use the `/api` prefix. Refer to `/docs` for request fields, limits and response schemas.
 
-**Symbols and quotes:** `GET /api/symbols`, `/api/symbols/resolve`, `/api/symbols/{symbol}`, `/api/symbols/selected`, `/api/symbols/count`, `/api/tick/{symbol}`, `/api/spread/{symbol}`, `/api/market/snapshot`, `/api/market/watch`; `POST /api/symbols/select`.
+| Area | Operations |
+| --- | --- |
+| Status and account | GET `/health`, `/terminal`, `/account`, `/account/summary`, `/trading/status`, `/constants` |
+| Symbols | GET `/symbols`, `/symbols/count`, `/symbols/selected`, `/symbols/resolve`, `/symbols/{symbol}`; POST `/symbols/select` |
+| Quotes | GET `/tick/{symbol}`, `/spread/{symbol}`, `/market/snapshot`, `/market/watch` |
+| Candles, ticks and depth | GET `/ohlcv/{symbol}`, `/ohlcv-from/{symbol}`, `/ohlcv-range/{symbol}`, `/ticks/{symbol}`, `/ticks-range/{symbol}`, `/market-depth/{symbol}` |
+| Positions and orders | GET `/positions`, `/positions/summary`, `/orders`; POST `/orders/check`, `/orders/market`, `/orders/pending`, `/orders/modify`, `/positions/stops`, `/positions/close`; DELETE `/orders/{ticket}` |
+| History | GET `/history/orders`, `/history/deals`, `/history/orders-by-position/{position_id}`, `/history/deals-by-position/{position_id}`, `/history/order/{ticket}`, `/history/deal/{ticket}`, `/history/summary` |
+| Calculations | POST `/calculate/margin`, `/calculate/profit` |
 
-**Candles, ticks, and depth:** `GET /api/ohlcv/{symbol}`, `/api/ohlcv-range/{symbol}`, `/api/ohlcv-from/{symbol}`, `/api/ticks/{symbol}`, `/api/ticks-range/{symbol}`, `/api/market-depth/{symbol}`.
+### Generic instruments
 
-**Positions and orders:** `GET /api/positions`, `/api/positions/summary`, `/api/orders`; `POST /api/orders/check`, `/api/orders/market`, `/api/orders/pending`, `/api/orders/modify`, `/api/positions/stops`, `/api/positions/close`; `DELETE /api/orders/{ticket}`.
+Send generic pairs such as `XAUUSD`. For six-letter pairs, populated broker `currency_base` and `currency_profit` fields must identify the requested pair. This supports broker prefixes and suffixes and distinguishes standard XAU/USD from a different 24/7 instrument. Broker names returned in responses are execution metadata; clients do not need to hard-code them.
 
-**History and calculations:** `GET /api/history/orders`, `/api/history/deals`, `/api/history/orders-by-position/{position_id}`, `/api/history/deals-by-position/{position_id}`, `/api/history/order/{ticket}`, `/api/history/deal/{ticket}`, `/api/history/summary`; `POST /api/calculate/margin`, `/api/calculate/profit`.
+Automatic candidates must be non-custom, permit new positions, and have finite positive bid/ask with ask >= bid. Quotes must be within `SYMBOL_TICK_MAX_AGE_SECONDS`; up to five seconds of broker clock lead is tolerated. A matching candidate may be selected in Market Watch to obtain its quote.
 
-**Streaming:** `WS /ws/ticks` requires the `X-API-Key` WebSocket handshake header. This is polling-based streaming, not broker push streaming. Browser JavaScript cannot set arbitrary WebSocket headers.
+An eligible exact generic name has priority. An inactive exact name does not mask an eligible broker variant. A unique eligible pair is selected; no eligible pair or multiple equivalent active variants return HTTP 409. Exact non-pair names remain available for historical reads. Broker order checks and execution permissions still apply.
 
-Check `/docs` for parameter schemas and request/response details. Volume validation uses the broker's current `volume_min`, `volume_max` and `volume_step`; invalid sizes receive HTTP 422 before MT5 order calls. Clients use generic pairs such as `XAUUSD` and `EURUSD`; the gateway resolves broker names internally. For six-letter pair requests, candidates must match `currency_base + currency_profit` when those fields are populated. This distinguishes standard XAU/USD from the USD/USD 24/7 variant even when both have quotes. Broker prefixes and suffixes are supported through matching pair metadata. Non-pair exact names remain available for historical reads. Pair candidates are filtered to non-custom instruments permitting new positions (long-only, short-only or full), with finite positive bid/ask, ask >= bid, and a quote no older than `SYMBOL_TICK_MAX_AGE_SECONDS`. Quote age is measured after reading the tick, with up to five seconds of broker clock lead tolerated; larger future timestamps are excluded. An eligible exact generic broker name has priority; otherwise one eligible matching pair is selected. No eligible pair or several equivalent active broker variants return 409. An inactive exact generic name does not mask an active suffix variant. A matched but unselected candidate is selected in Market Watch before checking its tick. Market closure or missing quotes can prevent generic resolution; use an exact broker name for historical reads. Exact-name resolution is not a guarantee of trading permission; broker order checks still apply. The broker may reject requests due to trading permissions, market hours, stop distances or filling policies.
+### Request boundaries
 
-## MCP adapter
+- All `/api/*` operations require the API key, including calculations and order checks.
+- `POST /orders/check` validates a request without placing a trade.
+- Execution validates lot sizes against broker minimum, maximum and step values; invalid sizes return HTTP 422.
+- History and range timestamps require timezone information. Ranges require `start < end`.
+- Unsupported market depth returns HTTP 200 with `available=false`, `reason=broker_depth_not_supported` and `levels=[]`. Supported empty books report `book_empty`; actual subscription/read failures remain HTTP 502.
 
-Read [MCP integration guide](docs/MCP.md) before exposing MCP publicly.
+### WebSocket
 
-```powershell
-# First terminal: REST gateway
-python run.py
+Connect to `/ws/ticks?symbols=XAUUSD,EURUSD&interval=1` with an `X-API-Key` handshake header. Streaming polls MT5 and sends periodic snapshots; it is not broker push streaming. Browser JavaScript cannot set arbitrary WebSocket headers.
 
-# Second terminal: after automatic MCP_BEARER_TOKEN provisioning
-python mcp_server.py
-```
-
-MCP defaults to `http://127.0.0.1:8001/mcp`. Its ten tools cover health, account, terminal, symbol resolution, tick, spread, OHLCV, positions, pending orders, and deal history. It sends REST requests using the local `API_KEY` but authenticates MCP clients using the separate `MCP_BEARER_TOKEN`.
-
-**Important:** The current MCP adapter uses a static Bearer token, **not OAuth**. ChatGPT custom remote MCP integrations may require an OAuth-capable gateway. Publishing `/mcp` alone does not establish ChatGPT connectivity. Verify connector support and deploy appropriate authorization before connecting.
+Invalid authentication, symbols or interval inputs use policy-close code 1008; rejection before connection acceptance can appear as HTTP 403. Upstream/server failures use 1011. Finite intervals are clamped to 0.2–60 seconds.
 
 ## Validation
 
 ```powershell
 python -m pip install -r tests/requirements.txt
 python -m pytest -q tests
-python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUSD
-# Optional public-domain check, only after HTTPS proxy is configured:
-python scripts/smoke_test_api.py --base-url https://api.kasirdigital.web.id --symbol XAUUSD
+python scripts/smoke_test_api.py --base-url http://127.0.0.1:8000 --symbol XAUUSD --timeout 25
+python scripts/smoke_test_mcp.py --url http://127.0.0.1:8001/mcp --symbol XAUUSD --timeout 25
 ```
 
-The six static checks in `tests/test_gateway_contract.py` cover syntax, unique routes, critical endpoints, secret-file exclusion, the default trading gate and execution guards. They do not require MT5 or place trades. Obsolete dashboard checks and duplicate tests have been removed. Static tests check contracts, not actual broker execution. `tests/test_input_boundaries.py` adds seven date/WebSocket behavioral tests; run all 23 behavioral cases with `python -m unittest discover -s tests -p "test_*.py" -v`. `tests/test_symbol_depth.py` adds sixteen behavioral tests using a fake MT5 boundary and can also run with `python -m unittest discover -s tests -p test_symbol_depth.py -v`. The smoke test uses **GET requests only**, prints endpoint status codes, and does not place trades. Keep generic pair inputs; the gateway performs broker mapping. The following results were observed on the demo deployment on 13 October 2026. They cover specific operations, not every endpoint or broker.
+Use the public HTTPS addresses for deployment checks. Both smoke scripts perform read-only operations and do not print credentials. Local tests use source inspection or a fake MT5 boundary; they do not establish broker execution compatibility.
+
+### Verified scope — 13 October 2026
 
 | Check | Status |
 | --- | --- |
-| REST and MCP authentication; terminal/account connectivity | Verified |
-| EURUSD resolution to EURUSDm; tick, spread and M5 candles | Verified |
-| Market entry at 0.01 lot, SL/TP attachment, close and deal history | Verified |
-| SL/TP update and readback from MT5 | Verified |
-| Pending placement, price/SL/TP modification and cancellation | Verified |
-| WebSocket repeated snapshots, reconnect and invalid-key rejection | Verified |
-| Constants, selected symbols and symbol count after route fixes | Verified |
-| Below-minimum, above-maximum and off-step volume rejection | Verified: HTTP 422 |
-| Order check with explicit SL/TP or explicit zero stops | Verified |
-| Order check with omitted SL/TP/filling | Verified remotely on XAUUSDm: HTTP 200, valid=true |
-| XAUUSDm 0.01 lot entry, stop update, close; pending create/modify/delete | Verified remotely; no test positions/orders remain |
-| Buy/sell limit, stop and stop-limit order checks | Verified remotely; no execution of stop/stop-limit pending orders |
-| Generic XAUUSD eligibility filter | Sixteen resolver/depth behavioral regressions passed; deployment verification pending |
-| Unsupported market depth response | Local regression passed; previous deployment returned 502 twice |
-| `ALLOW_TRADING=false` execution rejection | Deferred during authorized demo testing |
-| Controlled restart with an open position/order | Not tested |
-| Native ChatGPT connector/OAuth integration and other brokers | Not tested |
+| All 41 REST operations and missing-key rejection on each | Exercised remotely |
+| All 21 advertised candle timeframes and historical tick/range access | Verified remotely |
+| Ten MCP tools, protocol/list operations and Bearer authentication | Exercised remotely; generic resolver was corrected subsequently |
+| WebSocket snapshots, reconnect and authentication/input rejection | Exercised remotely; client-error classification was corrected subsequently |
+| Market BUY/SELL, attached/modified SL/TP, close and deal reconciliation | Verified on demo |
+| Buy/sell limit, stop and stop-limit creation, modification and cancellation | Verified on demo; orders cancelled before triggering |
+| Margin/profit calculations and lot-size boundaries | Verified remotely |
+| Order check with omitted SL/TP/filling | Verified remotely |
+| Unsupported market depth response | Verified remotely |
+| Current local tests | 29 checks passed: 23 behavioral tests and 6 contract checks |
+| Latest generic identity, tick-clock, history-date and WebSocket corrections | Local verification complete; remote verification after deployment pending |
 
-SL/TP attachment and modification were verified; execution caused by a stop being hit was not tested. Test positions were closed and pending orders cancelled. The last remote readback showed no open positions or pending orders.
+All test positions were closed and pending orders cancelled. Route coverage is distinct from testing every optional field or broker condition. The remote `ALLOW_TRADING=false` check remains deferred. Stop-triggered execution, partial close, expiry-triggered cancellation, restart with open trades, other brokers, native OAuth integration and long-duration operation were not tested.
 
-The omitted-stop failure was reproduced before the final fix: Pydantic retained integer defaults `0`, while explicitly supplied values became floats. Stop-price defaults now use `0.0`; the minimal omitted-stop request was successfully re-tested remotely on XAUUSDm. Example:
+## Operating boundaries
 
-```json
-{"symbol": "EURUSDm", "side": "buy", "volume": 0.01}
-```
+Keep listeners on loopback behind authenticated HTTPS access. Use different REST and MCP secrets, and never include them in URLs or version control. Keep `ALLOW_TRADING=false` unless execution is deliberately enabled for the intended account. Verify account and broker before trade-changing tests.
 
-Send it to `POST /api/orders/check` with the API key. This endpoint validates without placing an order. A broker result with `valid=true` is expected when the account, market and symbol permit the request; broker validation failures remain distinct from HTTP transport errors.
-
-For the complete endpoint, timeframe, MCP and WebSocket retest, see [13 October 2026 validation report](docs/VALIDATION-20261013.md).
-
-## Security and operational boundaries
-
-1. Keep `ALLOW_TRADING=false` unless explicitly testing trade execution on a verified demo account. **A demo environment still requires authentication.**
-2. Keep REST and MCP listeners on `127.0.0.1`; expose only through an HTTPS reverse proxy with rate limits and network access controls.
-3. Keep `API_KEY` and `MCP_BEARER_TOKEN` different. Do not place either in URLs, GitHub, screenshots, or public logs.
-4. Restrict Windows filesystem permissions on `.env`. Run one MT5 connection process per terminal/account; do not use multiple Uvicorn workers.
-5. Never assume generic symbols resolve unambiguously. Verify account, broker, and symbol before any trade-changing call.
-
-## Limitations
-
-The official MT5 Python package requires a running Windows MT5 terminal; this gateway is **not** a direct broker API. MT5 GUI parity is not guaranteed (e.g., native charts, economic calendar, and login switching). Market depth and history depend on broker/terminal availability. If `ticks_bookdepth=0`, the depth endpoint returns HTTP 200 with `available=false`, `reason=broker_depth_not_supported` and `levels=[]`, without attempting a subscription. Supported but empty books return `available=false`, `reason=book_empty`. Actual MT5 subscription/read failures remain HTTP 502; supported books return `available=true` and existing `levels`. Depth availability does not determine whether a symbol can be traded. Trading calls may fail due to broker-specific constraints. The tested demo flows do not establish full endpoint coverage, compatibility with other brokers, or native ChatGPT connector/OAuth support.
+The official MT5 Python package requires a running Windows terminal; this gateway is not a direct broker connection. Market availability, filling policies, stop constraints, history and depth depend on the broker. MCP uses static Bearer authentication and does not implement OAuth; native connector compatibility must be verified separately.
 
 ## Repository layout
 
-```text
-main.py                      FastAPI REST routes + MT5 lifecycle
-run.py                       REST process entrypoint
-mcp_server.py                Optional read-only MCP server
-generate_api_key.py          REST API key provision/rotation
-.env.example                 Documented configuration template
-scripts/smoke_test_api.py    Read-only integration smoke test
-tests/                       Static regression tests
-docs/CONFIGURATION.md        Configuration and deployment guidance
-docs/MCP.md                  MCP connection and security guidance
-```
+| Path | Purpose |
+| --- | --- |
+| `main.py`, `run.py` | REST gateway, MT5 lifecycle and entrypoint |
+| `mcp_server.py` | Optional read-only MCP service |
+| `generate_api_key.py` | Credential provisioning and independent rotation |
+| `.env.example` | Configuration template |
+| `scripts/` | Read-only API and MCP smoke tests |
+| `tests/` | Contract and behavioral regression tests |
+| `docs/CONFIGURATION.md` | Environment, deployment and updates |
+| `docs/MCP.md` | MCP tools, client setup and troubleshooting |
 
 ## License
 
-No license is declared in this repository documentation. Do not assume permission to redistribute this project.
-
+No license is declared in this repository.
