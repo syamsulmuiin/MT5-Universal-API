@@ -1,4 +1,5 @@
-import os, threading, asyncio, secrets, math, logging
+import os, threading, asyncio, secrets, math, logging, hashlib
+from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
@@ -12,6 +13,8 @@ import MetaTrader5 as mt5
 provision()
 load_dotenv(dotenv_path=ENV_FILE, override=True)
 LOCK = threading.RLock()
+SOURCE_PATH = Path(__file__).resolve()
+SOURCE_SHA256 = hashlib.sha256(SOURCE_PATH.read_bytes()).hexdigest()
 SYMBOL_TICK_MAX_AGE_SECONDS = int(os.getenv('SYMBOL_TICK_MAX_AGE_SECONDS', '300'))
 if SYMBOL_TICK_MAX_AGE_SECONDS <= 0:
     raise ValueError('SYMBOL_TICK_MAX_AGE_SECONDS must be positive')
@@ -85,7 +88,7 @@ def resolve(symbol: str):
     if exact in matches: return exact
     if len(matches)==1: return matches[0]
     if not matches:
-        fail({'message':'No eligible broker symbol with a fresh valid quote; supply exact symbol for historical data',
+        fail({'message':'No eligible active broker instrument for generic symbol; check terminal connection, market session and quote freshness',
               'matches':[x.name for x in candidates][:30]},409)
     fail({'message':'Ambiguous symbol; supply exact broker symbol','matches':matches[:30]},409)
 
@@ -136,6 +139,8 @@ def execute(request):
 
 @asynccontextmanager
 async def lifespan(app):
+    logging.getLogger('uvicorn.error').info(
+        'Gateway source loaded: path=%s sha256=%s', SOURCE_PATH, SOURCE_SHA256)
     terminal_path = os.getenv('MT5_PATH', '').strip() or 'C:/Program Files/MetaTrader 5/terminal64.exe'
     if not os.getenv('API_KEY') or os.getenv('API_KEY')=='replace-with-long-random-secret':
         raise RuntimeError('Set a unique strong API_KEY in .env before starting')

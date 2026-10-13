@@ -75,4 +75,4 @@ Keep `MCP_HOST=127.0.0.1` when the proxy is local. The Host allowlist is indepen
 | Generic symbol tool error | Verify the deployed resolver, pair identity, trading mode and current quotes |
 | Date-range tool error | Supply timezone-aware timestamps in ascending order |
 
-Public initialization, discovery, all ten tool types, protocol/list operations and token rejection were exercised on 13 October 2026. Current validation status and deployment checks are maintained in [README validation](../README.md#validation).
+Public initialization, discovery, all ten tool types, protocol/list operations and token rejection were exercised on 13 October 2026. The subsequent generic-input retest remained blocked by the public gateway’s earlier resolver behavior and intermittent origin/network failures; it is not a complete passing result. Current validation status and deployment checks are maintained in [README validation](../README.md#validation).

@@ -93,6 +93,14 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         await self.env['websocket_ticks'](socket)
         self.assertEqual(socket.closed, 1008)
 
+    async def test_generic_resolution_conflict_is_not_logged_as_server_crash(self):
+        self.env['ensure_symbol'].side_effect = HTTPError(409, 'No eligible generic instrument')
+        self.env['logger'] = Mock()
+        socket = FakeSocket(symbols='XAUUSD,EURUSD', interval='0.2')
+        await self.env['websocket_ticks'](socket)
+        self.assertEqual(socket.closed, 1008)
+        self.env['logger'].exception.assert_not_called()
+
     async def test_upstream_error_remains_internal_close(self):
         self.env['ensure_symbol'].side_effect = HTTPError(502, 'MT5 disconnected')
         socket = FakeSocket(symbols='XAUUSDm')

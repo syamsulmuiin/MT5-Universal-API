@@ -45,6 +45,8 @@ python run.py
 python mcp_server.py
 ```
 
+Stop REST and MCP before replacing source files. Updating files while Python is running does not reload the process and can make traceback line text differ from the executed code.
+
 For a Git installation:
 
 ```powershell
@@ -52,7 +54,17 @@ git switch main
 git pull --ff-only origin main
 ```
 
+For a ZIP installation, extract the current complete package into a clean project directory and copy only the private `.env` from the old installation. Do not overlay new Python files onto a running service.
+
 Stop the old process before starting its replacement. Restart REST after gateway or REST environment changes; restart MCP after adapter or MCP environment changes. Resolver/history fixes are applied by restarting REST because MCP delegates those calls to it. ZIP installations should replace project files while retaining `.env`; remove obsolete files listed in the release instructions.
+
+At startup, REST logs `Gateway source loaded` with the absolute `main.py` path and its SHA-256 captured when the module was loaded. Compare that path with the intended installation and the hash with:
+
+```powershell
+(Get-FileHash .\main.py -Algorithm SHA256).Hash.ToLower()
+```
+
+If the startup line is absent or the path/hash differs, check the old process and the installation directory. A restart of MCP alone does not reload REST code.
 
 Use the read-only verification commands in [Validation](../README.md#validation). Local and public tests use the same generic pair inputs.
 
@@ -75,6 +87,7 @@ MCP Host/origin allowlists are documented in [MCP integration](MCP.md#host-and-o
 | --- | --- |
 | REST startup fails | Terminal path, active account, Windows permissions and Python/MT5 compatibility |
 | Address already in use | Existing process on the configured port; stop it before restarting |
+| Traceback line text does not match the operation | Source files were replaced while a process was still running; stop it, update, then start the intended installation |
 | REST HTTP 401 | API key and forwarding of `X-API-Key` |
 | MCP HTTP 401 | MCP token and forwarding of `Authorization` |
 | Generic resolver HTTP 409 | Current gateway version, pair metadata, trading mode, quote age and equivalent active candidates |

@@ -110,10 +110,11 @@ Use the public HTTPS addresses for deployment checks. Both smoke scripts perform
 | Margin/profit calculations and lot-size boundaries | Verified remotely |
 | Order check with omitted SL/TP/filling | Verified remotely |
 | Unsupported market depth response | Verified remotely |
-| Current local tests | 29 checks passed: 23 behavioral tests and 6 contract checks |
-| Latest generic identity, tick-clock, history-date and WebSocket corrections | Local verification complete; remote verification after deployment pending |
+| Current local tests | 30 checks passed: 24 behavioral tests and 6 contract checks |
+| Latest generic identity, tick-clock, history-date and WebSocket corrections | Local verification complete; public generic-input retest still showed earlier behavior |
+| Latest public retest | Incomplete: generic resolution returned 409; Cloudflare 502 occurred, then the test environment blocked further domain access |
 
-All test positions were closed and pending orders cancelled. Route coverage is distinct from testing every optional field or broker condition. The remote `ALLOW_TRADING=false` check remains deferred. Stop-triggered execution, partial close, expiry-triggered cancellation, restart with open trades, other brokers, native OAuth integration and long-duration operation were not tested.
+Earlier execution-test positions were closed and pending orders cancelled. No new trades were placed during the latest blocked generic-input retest. Route coverage is distinct from testing every optional field or broker condition. The remote `ALLOW_TRADING=false` check remains deferred. Stop-triggered execution, partial close, expiry-triggered cancellation, restart with open trades, other brokers, native OAuth integration and long-duration operation were not tested.
 
 ## Operating boundaries
 
